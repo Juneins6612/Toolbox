@@ -6,25 +6,19 @@ File object
 Requirement
 =====
     None
-
-File information
-=====
-    first edit date   : 2020/05/21
-    first editer      : choi keonghun
-    last edit date    : 2020/12/16
-    last editer       : choi keonghun
-
-Import module
 =====
 """
+# Import module
 import json
 import datetime
 import platform
-from glob import glob
-from os import path, system, getcwd, mkdir, rmdir, rename, remove
 import shutil
 
-import c_error as e
+from glob import glob
+from os import path, system, getcwd, mkdir, remove
+
+from . import _error as _e
+# import _error as _e
 
 # Set constant
 DEBUG = False
@@ -55,6 +49,12 @@ DLETET = 2
 
 
 # FUNCTION
+"""
+Custom function about Dir work
+=====
+"""
+
+
 def connect_AIS_server(
         user_id: str, password: str, root_dir: str, mount_dir: str, is_local: bool = True) -> str:
     """
@@ -72,10 +72,9 @@ def connect_AIS_server(
         mount_dir : Mounted directory
     """
     if not is_local:
-        raise e.Not_yet_Error(
-            File_name="base_utils",
-            Function="connect_AIS_server",
-            Detail="About External IP connection connet"
+        raise _e.Not_yet_Error(
+            loacation="connect_AIS_server",
+            detail="About External IP connection connet"
         )
 
     _command = ""
@@ -118,7 +117,7 @@ def disconnect_AIS_server(mount_dir: str) -> None:
         system("sudo umount {MountDir}".format(MountDir=mount_dir))
 
 
-def dir_maker(obj_dir: str, root_dir: str = None) -> str:
+def dir_maker(obj_dirs: list or dict, root_dir: str = None) -> str:
     """
     Args:
         obj_dir     :   maked directory
@@ -126,15 +125,37 @@ def dir_maker(obj_dir: str, root_dir: str = None) -> str:
     Returns:
         maked_dir   :   maked folder's directory
     """
-    _obj_dir = obj_dir if obj_dir[-1] == SLASH else obj_dir + SLASH
-    maked_dir = _obj_dir if root_dir is None else (root_dir + _obj_dir if root_dir[-1] == SLASH else root_dir + SLASH + _obj_dir)
-    if not path.isdir(maked_dir):
-        mkdir(maked_dir)
 
-    return maked_dir
+    _root = "./" if root_dir is None else (root_dir if root_dir[-1] == SLASH else root_dir + SLASH)
+
+    if type(obj_dirs) == dict:
+        _tmp_keys = obj_dirs.keys()
+        for _key in _tmp_keys:
+            maked_dir = _root + _key
+            if not path.isdir(maked_dir):
+                mkdir(maked_dir)
+            dir_maker(obj_dirs[_key], maked_dir)
+
+    elif type(obj_dirs) == list:
+        for obj_dir in obj_dirs:
+            maked_dir = _root + obj_dir
+            if not path.isdir(maked_dir):
+                mkdir(maked_dir)
+
+    elif type(obj_dirs) == str:  # make the dir and return it
+        maked_dir = _root + obj_dirs
+        if not path.isdir(maked_dir):
+            mkdir(maked_dir)
+
+        return maked_dir
+    else:
+        _e.Custom_Variable_Error(
+            loacation="ais_utils._base.dir_maker",
+            parameters=["obj_dirs", ],
+            detail="Parameter 'obj_dirs' type is must be in dict, list and str")
 
 
-def result_dir_maker(result_dir: str = None, result_root: str = None) -> str:
+def result_dir_maker(result_dir: str or list = None, result_root: str = None) -> str:
     """
     Args:
         result_dir      :   maked result directory
@@ -142,11 +163,21 @@ def result_dir_maker(result_dir: str = None, result_root: str = None) -> str:
     Returns:
         return          :   maked folder's directory
     """
-    _result_root = dir_maker(obj_dir=result_root) if result_root is not None \
-        else dir_maker(root_dir=".", obj_dir="Result")
-    _result_dir = result_dir if result_dir is not None \
-        else "{}{}".format(datetime.datetime.now().strftime('%Y_%m_%d'), SLASH)
-    return dir_maker(_result_dir, _result_root)
+    _root = dir_maker(root_dir=result_root, obj_dirs="") if result_root is not None \
+        else dir_maker(obj_dirs="Result")
+
+    _date_str = datetime.datetime.now().strftime('%Y_%m_%d')
+
+    if type(result_dir) == list:
+        for _dir in result_dir:
+            _result_dir = _dir if _dir is not None else "{}{}".format(_date_str, SLASH)
+            _root = dir_maker(_result_dir, _root)
+
+    elif type(result_dir) == str:
+        _result_dir = _dir if _dir is not None else "{}{}".format(_date_str, SLASH)
+        _root = dir_maker(_result_dir, _root)
+
+    return _root
 
 
 def dir_work(obj_dir: str, mode: int, dst_dir: str = None):
@@ -154,21 +185,76 @@ def dir_work(obj_dir: str, mode: int, dst_dir: str = None):
         shutil.rmtree(obj_dir)
     else:
         if dst_dir is None:
-            e.Variable_Error(" Function - {}, Varialbe - {}. Ckech it Again".format("dir_work", "dst_dir"))
+            _e.Custom_Variable_Error(
+                loacation="ais_utils._base.dir_work",
+                parameters="dst_dir")
         shutil.copytree(obj_dir, dst_dir)
 
         if mode == MOVE:
             shutil.rmtree(obj_dir)
 
 
-def get_work_folder():
+def get_work_folder(is_last_dir=True):
     """
     Args:
         None
     Returns:
         return  :   Project folder Name
     """
-    return getcwd().split("/")[-1] + SLASH
+    if is_last_dir:
+        return getcwd().split(SLASH)[-1] + SLASH
+    else:
+        return getcwd() + SLASH
+
+
+def dir_compare(base_dir, compare_obj, is_dir=True):
+    compare_obj = dir_checker(compare_obj, True)
+    compare_data = compare_obj.split(SLASH)
+    base_dir = dir_checker(base_dir, True)
+    base_data = base_dir.split(SLASH)
+
+    tmp_dir = "." + SLASH
+    same_count = 0
+
+    for _tmp_folder in base_data:
+        if _tmp_folder in compare_data:
+            same_count += 1
+        else:
+            break
+    if len(base_data) - same_count:
+        for _ct in range(len(base_data) - same_count):
+            tmp_dir += ".." + SLASH
+
+    for _folder in compare_data[same_count:]:
+        tmp_dir += _folder + SLASH
+
+    return dir_checker(tmp_dir, not is_dir)
+
+
+def dir_compare_to_work_folder(compare_dir):
+    return dir_compare(get_work_folder(False), compare_dir)
+
+
+def dir_checker(checked_dir, is_reverse):
+    if is_reverse:
+        return checked_dir if checked_dir[-1] != SLASH else checked_dir[:-1]
+    else:
+        return checked_dir if checked_dir[-1] == SLASH else checked_dir + SLASH
+
+
+def get_dir_list(obj_dir: str, dir_str: str = "*", is_last_dir: bool = False) -> list:
+    """
+    Args:
+        obj_dir             :
+        dir_str             :
+        is_last_dir         :
+    Returns:
+        _dir_list (list)   :   Project folder Name
+    """
+    _dir_list = sorted(glob(obj_dir + dir_str))
+    if is_last_dir:
+        _dir_list = [_temp.split(SLASH)[-1] for _temp in _dir_list]
+    return _dir_list
 
 
 """
@@ -180,14 +266,14 @@ Custom function about file R/W
 
 
 # FUNCTION
-def get_file_list(obj_dir: str, file_str: str = "*", ext: str = ".*", just_file_name: bool = False) -> ["str_list"]:
+def get_file_list(obj_dir: str, file_str: str = "*", ext: str = ".*", just_file_name: bool = False) -> list:
     """
     Args:
         obj_dir             :
         file_str            :
         ext                 :
         just_file_name      :
-    Returns:  
+    Returns:
         _file_list (list)   :   Project folder Name
     """
     _ext = "." + ext if ext[0] != "." else ext
@@ -197,20 +283,34 @@ def get_file_list(obj_dir: str, file_str: str = "*", ext: str = ".*", just_file_
     return _file_list
 
 
-def json_file(save_dir: str, file_name: str, data_dict: dict, is_save: bool) -> None:
+def json_file(save_dir: str, file_name: str = None, data_dict: dict = None, is_save: bool = False) -> None:
     """
-    Args:  
-        save_dir        :   
-        file_name       :   
-        data_dict       :   
-    Returns:  
-        return (dict)   :   
+    Args:
+        save_dir        :
+        file_name       :
+        data_dict       :
+    Returns:
+        return (dict)   :
     """
+
+    if file_name is None:
+        if save_dir.split(SLASH)[-1].split(".")[-1] != "json":
+            _e.Custom_Variable_Error(
+                loacation="ais_utils._base.json_file",
+                parameters=["save_dir", "file_name"],
+                details="When 'file_name' set the None, setted data in 'save_dir',\
+                    must be have JSON file name."
+            )
+        else:
+            _file_dir = save_dir
+    else:
+        _file_dir = save_dir + file_name
+
     if is_save:
-        _file = open(save_dir + file_name, "w")
+        _file = open(_file_dir, "w")
         json.dump(data_dict, _file, indent=4)
     else:
-        _file = open(save_dir + file_name, "r")
+        _file = open(_file_dir, "r")
         return json.load(_file)
 
 
@@ -219,23 +319,27 @@ def file_work(obj_file: str, mode: int, dst_dir: str = None):
         remove(obj_file)
     else:
         if dst_dir is None:
-            e.Variable_Error(" Function - {}, Varialbe - {}. Ckech it Again".format("file_work", "dst_dir"))
+            _e.Custom_Variable_Error(
+                loacation="ais_utils._base.file_work",
+                parameters="dst_dir")
         shutil.copyfile(obj_file, dst_dir)
         if mode == MOVE:
             remove(obj_file)
 
 
-#################################################
-########## Custom function about Debug ##########
-#################################################
-def nan_check(value):
-    return math.isnan(value)
+"""
+Custom function about precess debug
+=====
+"""
+# CONSTANT
+#    EMPTY
 
 
+# FUNCTION
 def Progress_Bar(iteration, total, prefix='', suffix='', decimals=1, length=100, fill='█'):
     """
     Call in a loop to create terminal progress bar
-    @params:
+    Args:
         iteration   - Required  : current iteration (Int)
         total       - Required  : total iterations (Int)
         prefix      - Optional  : prefix string (Str)
@@ -243,6 +347,8 @@ def Progress_Bar(iteration, total, prefix='', suffix='', decimals=1, length=100,
         decimals    - Optional  : positive number of decimals in percent complete (Int)
         length      - Optional  : character length of bar (Int)
         fill        - Optional  : bar fill character (Str)
+    Returns:
+        Empty
     """
     percent = ("{0:." + str(decimals) + "f}").format(100 * (iteration / float(total)))
     filledLength = int(length * iteration // total)
@@ -252,3 +358,6 @@ def Progress_Bar(iteration, total, prefix='', suffix='', decimals=1, length=100,
     if iteration == total:
         print()
 
+
+def load_success():
+    print("!!! custom python module ais_utils _base load Success !!!")
