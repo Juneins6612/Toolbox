@@ -1,83 +1,254 @@
 import numpy as np
+if __package__ == "":
+    import sys
+    from os import path
+
+    # add abs_dir
+    sys.path.append(path.dirname(path.abspath(__file__)))
+
+    import _error as _e
+
+else:
+    from . import _error as _e
+
+_error_message = _e.Custom_error("AIS_utils", "_numpy")
 
 
-def array2RLE(data, order='F'):
-    if data is not None:
-        _size = data.shape
-        _size = (int(_size[0]), int(_size[1]))
-
-        return_RLE = []
-        if (data == np.zeros_like(data)).all():
-            return_RLE.append(_size[0] * _size[1])
-            return {"size": _size, "counts": return_RLE}
-        elif (data == np.ones_like(data)).all():
-            return_RLE.append(0)
-            return_RLE.append(_size[0] * _size[1])
-            return {"size": _size, "counts": return_RLE}
+class file():
+    def save_numpy(save_dir, data):
+        """
+        Args:
+            save_dir :
+            data :
+        Returns:
+            Empty
+        """
+        _array = np.array(data)
+        if save_dir.split("/")[-1].split(".")[-1] == "npz":
+            np.savez_compressed(save_dir, data=_array)
         else:
-            _line = data.reshape(_size[0] * _size[1], order=order)
-            _count_list = []
-
-            for _type in range(2):
-                _points = np.where(_line == _type)[0]
-                _filter = _points[1:] - _points[:-1]
-                _filter = _filter[np.where(_filter != 1)[0]]
-                _count = _filter[np.where(_filter != 1)[0]] - 1
-
-                if _points[0]:
-                    _count = np.append((_points[0], ), _count)
-                _count_list.append(_count)
-
-            _one_count, _zero_count = _count_list
-
-            if _line[0]:
-                _zero_count = np.append((0, ), _zero_count)
-
-            for _ct in range(len(_one_count)):
-                return_RLE.append(int(_zero_count[_ct]))
-                return_RLE.append(int(_one_count[_ct]))
-
-            _last_count = int(len(_line) - sum(return_RLE))
-            return_RLE.append(_last_count)
-
-            return {"size": _size, "counts": return_RLE}
-
-    else:
-        return None
+            np.savez(save_dir, data=_array)
 
 
-def RLE2array(data, order='F'):
-    if data is not None:
-        rle_data = data["counts"]
-        array = np.array([], dtype=np.uint8)
-        for _type, _count in enumerate(rle_data):
-            value = _type % 2
-            if value:
-                _tmp = np.ones(_count, dtype=np.uint8)
+class base_process():
+    @staticmethod
+    def type_converter(data, to_type):
+        if to_type == "uint8":
+            return data.astype(np.uint8)
+
+    @staticmethod
+    def stack(data_list: list, channel=-1):
+        return np.stack(data_list, axis=channel)
+
+    @staticmethod
+    def bincount(array_1D, max_length):
+        array_1D = np.round(array_1D)
+
+        holder = np.bincount(array_1D)
+
+        if len(holder) < max_length:
+            count_list = np.zeros(max_length)
+            count_list[:len(holder)] = holder
+        else:
+            count_list = holder[:max_length]
+
+        return count_list
+
+
+class image_extention():
+    @staticmethod
+    def get_canvus(size, sample=None, background_color=0):
+        canvus = np.ones(size) if sample is None else np.ones_like(sample)
+        if background_color in ["black", 0, [0, 0, 0]]:
+            return (canvus * 0).astype(np.uint8)
+        elif background_color in ["white", 255, [255, 255, 255]]:
+            return (canvus * 255).astype(np.uint8)
+        else:
+            return (canvus * background_color).astype(np.uint8)
+
+    @staticmethod
+    def conver_to_last_channel(image):
+        img_shape = image.shape
+        if len(img_shape) == 2:
+            # gray iamge
+            return image[:, :, np.newaxis]
+        else:
+            # else image
+            divide_data = [image[ct] for ct in range(img_shape[0])]
+            return base_process.stack(divide_data)
+
+    @staticmethod
+    def conver_to_first_channel(image):
+        img_shape = image.shape
+        if len(img_shape) == 2:
+            # gray iamge
+            return image[np.newaxis, :, :]
+        else:
+            # else image
+            divide_data = [image[:, :, ct] for ct in range(img_shape[-1])]
+            return base_process.stack(divide_data, 0)
+
+    @staticmethod
+    def poly_points(pts):
+        return np.round(pts).astype(np.int32)
+
+    # for data transformation
+    # class map         -> (h, w, class count)
+    # color map         -> (h, w, 3)
+    # classfication map -> (h, w, 1)
+
+    @staticmethod
+    def class_map_to_classfication(color_map, is_last_ch=False):
+        if 3 == len(color_map.shape):
+            if is_last_ch:
+                color_map = image_extention.conver_to_first_channel(color_map)
+            return np.argmax(color_map, axis=0)
+        else:
+            return color_map
+
+    @staticmethod
+    def class_map_to_color_map(color_map, is_last_ch=False):
+        pass
+
+    @staticmethod
+    def color_map_to_class_map(color_map, color_list, is_last_ch=False):
+        if not is_last_ch:
+            color_map = image_extention.conver_to_last_channel(color_map)
+
+        _h, _w, _ = color_map.shape
+        class_map = image_extention.get_canvus([len(color_list), _h, _w])
+        for _id in range(len(color_list)):
+            compare_map = image_extention.conver_to_first_channel(color_map == color_list[_id])
+            class_map[_id] = np.logical_and(compare_map[0], compare_map[1], compare_map[2])
+
+        class_map[-1] = 1 - np.sum(class_map, axis=0)
+
+        return class_map
+
+    @staticmethod
+    def color_map_to_classfication(color_map, color_list, is_last_ch=False):
+        pass
+
+    @staticmethod
+    def classfication_to_class_map(classfication, is_last_ch=False):
+        if 2 == len(classfication.shape):
+            _max = classfication.max() + 1
+            class_map = np.array([[np.eye(_max, _m)[0] for _m in _w] for _w in classfication], dtype=int)
+            if not is_last_ch:
+                class_map = image_extention.conver_to_first_channel(class_map)
+            return class_map
+
+        else:
+            return classfication
+
+    @staticmethod
+    def classfication_to_color_map(classfication, color_list):
+        if 2 == len(classfication.shape):
+            color_list = np.array(color_list)
+            return color_list[classfication]
+        else:
+            return classfication
+
+
+class RLE():
+    size_key = "size"
+    count_key = "counts"
+
+    @classmethod
+    def from_nparray(self, data, order='F'):
+        if data is not None:
+            _size = data.shape
+            _size = (int(_size[0]), int(_size[1]))
+
+            return_RLE = []
+            # zeros
+            if (data == np.zeros_like(data)).all():
+                return_RLE.append(_size[0] * _size[1])
+            # ones
+            elif (data == np.ones_like(data)).all():
+                return_RLE.append(0)
+                return_RLE.append(_size[0] * _size[1])
+            # else
             else:
-                _tmp = np.zeros(_count, dtype=np.uint8)
+                _line = data.reshape(_size[0] * _size[1], order=order)
+                _count_list = []
 
-            array = np.concatenate((array, _tmp), axis=None, dtype=np.uint8)
+                # in later add annotation
+                for _type in range(2):
+                    _points = np.where(_line == _type)[0]
+                    _filter = _points[1:] - _points[:-1]
+                    _filter = _filter[np.where(_filter != 1)[0]]
+                    _count = _filter[np.where(_filter != 1)[0]] - 1
 
-        array = np.reshape(array, data["size"], order)
-        return array
-    else:
-        return None
+                    if _points[0]:
+                        _count = np.append((_points[0], ), _count)
+                    _count_list.append(_count)
+
+                _one_count, _zero_count = _count_list
+
+                if _line[0]:
+                    _zero_count = np.append((0, ), _zero_count)
+
+                for _ct in range(len(_one_count)):
+                    return_RLE.append(int(_zero_count[_ct]))
+                    return_RLE.append(int(_one_count[_ct]))
+
+                _last_count = int(len(_line) - sum(return_RLE))
+                return_RLE.append(_last_count)
+
+            return {self.size_key: _size, self.count_key: return_RLE}
+
+        else:
+            _error_message.variable("RLE.from_nparray", "None set in parameter 'data'")
+            return None
+
+    @classmethod
+    def to_nparray(self, data, order='F'):
+        if data is not None:
+            rle_data = data[self.count_key]
+            array = np.array([], dtype=np.uint8)
+            for _type, _count in enumerate(rle_data):
+                value = _type % 2
+                if value:
+                    _tmp = np.ones(_count, dtype=np.uint8)
+                else:
+                    _tmp = np.zeros(_count, dtype=np.uint8)
+
+                array = np.concatenate((array, _tmp), axis=None, dtype=np.uint8)
+
+            array = np.reshape(array, data[self.size_key], order)
+            return array
+        else:
+            _error_message.variable("RLE.from_nparray", "None set in parameter 'data'")
+            return None
 
 
-def save_numpy(save_dir, data):
-    """
-    Args:
-        save_dir :
-        data :
-    Returns:
-        Empty
-    """
-    _array = np.array(data)
-    if save_dir.split("/")[-1].split(".")[-1] == "npz":
-        np.savez_compressed(save_dir, data=_array)
-    else:
-        np.savez(save_dir, data=_array)
+class evaluation():
+    @staticmethod
+    def iou(result, label, class_num):
+        # class_in_result_count = base_process.bincount(np.reshape(result, -1), class_num)
+
+        line_label = np.reshape(label, -1)
+        line_result = np.reshape(result, -1)
+
+        category_array_1d = base_process.bincount(line_label * class_num + line_result, class_num * class_num)
+        category_array_2d = np.reshape(category_array_1d, (class_num, class_num))
+
+        _inter = np.diag(category_array_2d)
+        _uni = np.zeros(class_num)
+
+        for _class_ct in range(class_num):
+            _w_range = range(_class_ct * class_num, (_class_ct + 1) * class_num)
+            _h_range = range(_class_ct, class_num * (class_num - 1) + _class_ct + 1, class_num)
+            _uni[_class_ct] = \
+                np.sum(category_array_1d[_w_range]) + np.sum(category_array_1d[_h_range]) - _inter[_class_ct]
+
+        return _inter / _uni
+
+    @staticmethod
+    def miou(result, label, class_num):
+        iou = evaluation.iou(result, label, class_num)
+        return np.mean(iou)
 
 # in later fix it
 # def Neighbor_Confusion_Matrix(
@@ -169,5 +340,5 @@ def Confusion_Matrix_to_value(TP, TN, FN, FP):
     return pre, re, fm
 
 
-def load_success():
+def load_check():
     print("!!! custom python module ais_utils _numpy load Success !!!")
