@@ -2,7 +2,7 @@ from setuptools import setup
 
 setup(
     name="python_ex",
-    version="0.0.4",
+    version="0.0.5",
     description="Custom base code module for python",
     url="https://github.com/SEOULTECH-AIS-gyounghun6612/python_ex_module.git",
     author="Choi_keonghun & Jun_eins",
