@@ -1,4 +1,5 @@
 import numpy as np
+
 if __package__ == "":
     import _error as _e
 else:
@@ -23,11 +24,75 @@ class file():
             np.savez(save_dir, data=_array)
 
 
-class base_process():
+class base():
+    NP_type = {"uint8": np.uint8, "bool": np.bool8, "float32": np.float32}
+
+    @staticmethod
+    def get_array_from(sample, is_shape=False, value=0, dtype="uint8"):
+        _array = np.ones(sample) * value if is_shape else np.array(sample)
+        return base.type_converter(_array, dtype)
+
+    @staticmethod
+    def get_random_array(shape, range=[0, 1], norm_option=None, dtype="uint8"):
+        if norm_option is not None:  # get normal random
+            _array = norm_option[1] * np.random.randn(*shape) + norm_option[0]
+        else:
+            _array = np.random.rand(*shape)
+            _term = max(range) - min(range)
+            _min = min(range)
+
+            _array = (_array * _term) + _min
+
+        return base.type_converter(_array, dtype)
+
+    @staticmethod
+    def normalization(array):
+        _m = np.mean(array)
+        _std = np.std(array)
+
+        return (base.type_converter(array, float) - _m) / _std
+
     @staticmethod
     def type_converter(data, to_type):
-        if to_type == "uint8":
-            return data.astype(np.uint8)
+        if to_type in ["uint", "uint8", np.uint8]:
+            _convert = data.astype(np.uint8)
+        elif to_type in ["int32", "int", int]:
+            _convert = data.astype(np.int32)
+        elif to_type in ["int64", ]:
+            _convert = data.astype(np.int64)
+        elif to_type in ["float32", "float", float]:
+            _convert = data.astype(np.float32)
+        elif to_type in ["float64", ]:
+            _convert = data.astype(np.float64)
+        elif to_type in ["bool", bool]:
+            _term = max(data) - min(data)
+            _convert = np.round(data / _term)
+            _convert = _convert.astype(np.bool8)
+        return _convert
+
+    @staticmethod
+    def value_cut(array, value_min, value_max):
+        return np.clip(array, value_min, value_max)
+
+    @staticmethod
+    def range_cut(array, cut_range=[-1, 1], direction="outside", ouput_type="active_map"):
+        under_thread = min(cut_range)
+        over_thread = max(cut_range)
+
+        if direction == "outside":
+            # --here-- under_thread --nope!-- over_thread --here--
+            under_cuted = (array <= under_thread)
+            over_cuted = (array >= over_thread)
+
+            output = np.logical_or(under_cuted, over_cuted)
+        else:
+            # --nope!-- under_thread --here-- over_thread --nope!--
+            under_cuted = (array >= under_thread)
+            over_cuted = (array <= over_thread)
+
+            output = np.logical_and(under_cuted, over_cuted)
+
+        return output if ouput_type == "active_map" else array * base.type_converter(output, int)
 
     @staticmethod
     def stack(data_list: list, channel=-1):
@@ -51,45 +116,24 @@ class base_process():
         return np.fromstring(string, dtype=np.uint8).reshape((h, w, c))
 
 
-class operation():
+class cal():
     @staticmethod
     def sqrt():
         pass
 
-    @staticmethod
-    def normal_cut(array, over_cut=1, under_cut=1, direction="outside", output_type="same"):
-        _m = np.mean(array)
-        _std = np.std(array)
-
-        normal = ((array / 1.) - _m) / _std
-
-        under_standard = -under_cut if under_cut >= 0 else 0
-        over_standard = over_cut if over_cut >= 0 else 0
-
-        if direction == "outside":
-            under_cuted = (normal <= under_standard)
-            over_cuted = (normal >= over_standard)
-
-            output = under_cuted + over_cuted
-        else:
-            under_cuted = (normal >= under_standard)
-            over_cuted = (normal <= over_standard)
-
-            output = under_cuted * over_cuted
-
-        return output.astype(array.dtype) if output_type == "same" else output
-
 
 class image_extention():
-    @staticmethod
-    def get_canvus(size, sample=None, background_color=0):
-        canvus = np.ones(size) if sample is None else np.ones_like(sample)
-        if background_color in ["black", 0, [0, 0, 0]]:
-            return (canvus * 0).astype(np.uint8)
-        elif background_color in ["white", 255, [255, 255, 255]]:
-            return (canvus * 255).astype(np.uint8)
-        else:
-            return (canvus * background_color).astype(np.uint8)
+    color_name_dict = {"black": 0, "white": 255}
+
+    @classmethod
+    def get_canvus(self, size, sample=None, color=0):
+        if isinstance(color, list):
+            return base.stack([self.get_canvus(size, sample, value=_color) for _color in color])
+        elif isinstance(color, str):
+            _color = self.color_name_dict[color] if color in self.color_name_dict.keys() else 255
+            return base.get_array(size, sample, value=_color)
+        elif isinstance(color, int):
+            return base.get_array(size, sample, value=color)
 
     @staticmethod
     def conver_to_last_channel(image):
@@ -100,7 +144,7 @@ class image_extention():
         else:
             # else image
             divide_data = [image[ct] for ct in range(img_shape[0])]
-            return base_process.stack(divide_data)
+            return base.stack(divide_data)
 
     @staticmethod
     def conver_to_first_channel(image):
@@ -111,23 +155,19 @@ class image_extention():
         else:
             # else image
             divide_data = [image[:, :, ct] for ct in range(img_shape[-1])]
-            return base_process.stack(divide_data, 0)
+            return base.stack(divide_data, 0)
 
     @staticmethod
     def poly_points(pts):
         return np.round(pts).astype(np.int32)
 
-
-class tensor_extention():
-    # for data transformation
-    # classfication -> (class count, h, w)
+    # classfication -> (h, w, class count)
     # class map     -> (h, w)
     # color map     -> (h, w, 3)
     @staticmethod
-    def classfication_to_class_map(classfication, is_last_ch=False):
-        # classfication(class count, h, w) -> class map(h, w, 1)
-        if is_last_ch:
-            classfication = image_extention.conver_to_first_channel(classfication)
+    def classfication_to_class_map(classfication):
+        # classfication(h, w, class count) -> class map(h, w, 1)
+        classfication = image_extention.conver_to_first_channel(classfication)
         return np.argmax(classfication, axis=0)
 
     @staticmethod
@@ -135,31 +175,42 @@ class tensor_extention():
         # class map(h, w, 1) -> color map(h, w, 3)
         # if seted "N colors" in "one ID", pick first color in list
         color_list = np.array([x[0] for x in color_list])
-        return color_list[class_map]
+        return color_list[class_map].astype(np.uint8)
 
     @staticmethod
-    def color_map_to_classfication(color_map, color_list, is_last_ch=True):
-        # color map(h, w, 3) -> classfication(class count, h, w)
-        if not is_last_ch:
-            color_map = image_extention.conver_to_last_channel(color_map)
-
+    def color_map_to_classfication(color_map, color_list):
+        # color map(h, w, 3) -> classfication(h, w, class count)
         # make empty classfication
         _h, _w, _ = color_map.shape
-        _c = len(color_list)  # color list -> [class 0 color, class 1 color, ...]
-        classfication = image_extention.get_canvus([_c, _h, _w])
+        _c = len(color_list)  # color list -> [class 0 color, class 1 color, ... ignore color]
+        classfication = image_extention.get_canvus([_h, _w, _c])
 
         # color compare
         for _id in range(_c - 1):  # last channel : ignore
             _holder = []  # if seted "N colors" in "one ID", check all color
             for _color in color_list[_id]:
-                _compare = image_extention.conver_to_first_channel(color_map == _color)
-                _holder.append(np.logical_and(_compare[0], _compare[1], _compare[2]))
+                _holder.append(np.all((color_map == _color), 2))
 
-            classfication[_id] = np.sum(_holder, axis=0)
+            classfication[:, :, _id] = _holder[0].astype(int) if len(_holder) == 1\
+                else np.logical_or(*[data for data in _holder])
 
-        classfication[-1] = 1 - np.sum(classfication, axis=0)
-
+        # make ignore
+        classfication[:, :, -1] = 1 - np.sum(classfication, axis=2).astype(bool).astype(int)
         return classfication
+
+    @staticmethod
+    def classfication_resize(original, size):
+        _new = image_extention.get_canvus(size + [original.shape[-1], ])
+
+        _pos = np.where(original == 1)
+        _new_pos = []
+        for _ct in range(len(_pos) - 1):
+            _new_pos.append(np.round((size[_ct] - 1) * _pos[_ct] / original.shape[_ct]).astype(int))
+        _new_pos.append(_pos[-1])
+
+        _new[tuple(_new_pos)] = 1
+
+        return _new
 
     # @staticmethod
     # def classfication_to_class_map(classfication, is_last_ch=False):
@@ -268,7 +319,7 @@ class evaluation():
         line_label = np.reshape(label, -1)
         line_result = np.reshape(result, -1)
 
-        category_array_1d = base_process.bincount(line_label * class_num + line_result, class_num * class_num)
+        category_array_1d = base.bincount(line_label * class_num + line_result, class_num * class_num)
         category_array_2d = np.reshape(category_array_1d, (class_num, class_num))
 
         _inter = np.diag(category_array_2d)
@@ -422,7 +473,3 @@ def Confusion_Matrix_to_value(TP, TN, FN, FP):
     fm = (2 * pre * re) / (pre + re) if pre + re else (2 * pre * re) / (pre + re + 0.00001)
 
     return pre, re, fm
-
-
-def load_check():
-    print("!!! custom python module ais_utils _numpy load Success !!!")
