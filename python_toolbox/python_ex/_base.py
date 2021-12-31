@@ -10,9 +10,12 @@ Requirement
 # Import module
 import json
 import platform
+import time
 
 from glob import glob
 from os import path, system, getcwd, mkdir
+from typing import Any, List, Dict
+
 
 if __package__ == "":
     # if this file in local project
@@ -172,6 +175,46 @@ class directory():
     def _copy():
         _error.not_yet("directory._copy")
 
+    class server():
+        @staticmethod
+        def local_connect(loacal_ip, user_id, password, root_dir, mount_dir, is_container=False):
+            if is_container:
+                # in later make function for docker container
+                _error.not_yet("not support for container system at function server.local_connect")
+                pass
+            else:
+                _command = ""
+                if directory.OS_THIS == directory.OS_WINDOW:
+                    _command += "NET USE "
+                    _command += "{MountDir}: ".format(MountDir=mount_dir)
+                    _command += "\\\\{ServerLocalIp}\\{RootDir} ".format(
+                        ServerLocalIp=loacal_ip,
+                        RootDir=root_dir
+                    )
+                    _command += "{Password} ".format(Password=password)
+                    _command += "/user:{UserName}".format(UserName=user_id)
+
+                elif directory.OS_THIS == directory.OS_UBUNTU:
+                    # when use Ubuntu, if want connect AIS server in local network
+                    _command += "sudo -S mount -t cifs -o username={UserName}".format(UserName=user_id)
+                    _command += ",password={Password}".format(Password=password)
+                    _command += ",uid=1000,gid=1000 "
+                    _command += "//{ServerLocalIp}/{RootDir} {MountDir}".format(
+                        ServerLocalIp=loacal_ip,
+                        RootDir=root_dir,
+                        MountDir=mount_dir
+                    )
+                system(_command)
+                return mount_dir + ":" if directory.OS_THIS == directory.OS_WINDOW else mount_dir
+
+        @staticmethod
+        def _unconnect(mounted_dir):
+            if directory.OS_THIS == directory.OS_WINDOW:
+                system("NET USE {}: /DELETE".format(mounted_dir))
+            elif directory.OS_THIS == directory.OS_UBUNTU:
+                system("fuser -ck {}".format(mounted_dir))
+                system("sudo umount {}".format(mounted_dir))
+
 
 class file():
     @staticmethod
@@ -275,11 +318,7 @@ class file():
         _error.not_yet("file._copy_to")
 
 
-class process_in_code():
-    pass
-
-
-class etc():
+class utils():
     @staticmethod
     def Progress_Bar(iteration, total, prefix='', suffix='', decimals=1, length=100, fill='█'):
         """
@@ -303,48 +342,101 @@ class etc():
         if iteration == total:
             print()
 
-
-class server():
     @staticmethod
-    def local_connect(loacal_ip, user_id, password, root_dir, mount_dir, is_container=False):
-        if is_container:
-            # in later make function for docker container
-            _error.not_yet("not support for container system at function server.local_connect")
+    def time_stemp(is_text=False):
+        return time.localtime() if is_text else time.time()
+
+    class log():
+        log_info: Dict[str, Dict] = {}
+        log_holder: Dict[str, List] = {}
+
+        def __init__(self, parameters: List[Dict or str]) -> None:
+            """
+            parameters: logging parameters => List[Dict[str, List[Dict[...] or str]] or str]
+            """
+            self.set_log_holder(parameters)
+
+        def set_log_holder(self, parameters: List, root: dict = None):
+            _root = self.log_holder if root is None else root
+
+            # parameters -> List[str or dict]; dict => Dict[str, List[str or dict]]
+            for _parameter in parameters:
+                if isinstance(_parameter, dict):   # _parameter is Dict[str, List[str or dict]]
+                    for _rt_name in _parameter.keys():
+                        _root[_rt_name] = {}
+                        self.set_log_holder(_parameter[_rt_name], _root[_rt_name])
+                elif isinstance(_parameter, str):   # _parameter is str
+                    _root[_parameter] = []
+
+        def update(self, data: Dict, holder: dict = None):
+            _holder = self.log_holder if holder is None else holder
+
+            # data -> dict; dict => Dict[str, dict or List[float] or float]
+            for _rt_name in data.keys():
+                if _rt_name in _holder.keys():
+                    _pick = data[_rt_name]  # _pick => dict or List[float] or float
+
+                    if isinstance(_pick, dict):  # _pick is dict; go to low classfication
+                        self.update(_pick, _holder[_rt_name])
+                    elif isinstance(_pick, list):  # _pick is List[float]; log update
+                        _holder[_rt_name] += _pick
+                    else:  # _pick is float; log update
+                        _holder[_rt_name].append(_pick)
+
+        def log_save(self, save_dir, file_name="log.json"):
+            save_pakage = {
+                "info": self.log_info,
+                "data": self.log_holder}
+            file._json(save_dir, file_name, save_pakage, True)
+
+        def add_log_info(self, key: str, value: Any):
+            self.log_info[key] = value
+
+        def plot(self):
             pass
-        else:
-            _command = ""
-            if directory.OS_THIS == directory.OS_WINDOW:
-                _command += "NET USE "
-                _command += "{MountDir}: ".format(MountDir=mount_dir)
-                _command += "\\\\{ServerLocalIp}\\{RootDir} ".format(
-                    ServerLocalIp=loacal_ip,
-                    RootDir=root_dir
+
+
+class tool_for():
+    class _list():
+        @staticmethod
+        def is_num_over_range(target, obj_num):
+            """
+            Arg:\n
+                target (list) : \n
+                obj_num (int, list[int], range) : \n
+            """
+            if isinstance(obj_num, list):
+                _max = max(obj_num)
+            elif isinstance(obj_num, int):
+                _max = obj_num
+                obj_num = [obj_num, ]
+            elif isinstance(obj_num, range):
+                _max = max(obj_num)
+            else:
+                # !!!ERROR!!! wrong type entered
+                _error.data_type(
+                    function_name="tool.list_tool.is_num_over_range",
+                    variable_list=["obj_num", ],
+                    AA="Error in parameter 'obj_num'.\n \
+                        'obj_dirs' has unsuitable type data"
                 )
-                _command += "{Password} ".format(Password=password)
-                _command += "/user:{UserName}".format(UserName=user_id)
+                return True
 
-            elif directory.OS_THIS == directory.OS_UBUNTU:
-                # when use Ubuntu, if want connect AIS server in local network
-                _command += "sudo -S mount -t cifs -o username={UserName}".format(UserName=user_id)
-                _command += ",password={Password}".format(Password=password)
-                _command += ",uid=1000,gid=1000 "
-                _command += "//{ServerLocalIp}/{RootDir} {MountDir}".format(
-                    ServerLocalIp=loacal_ip,
-                    RootDir=root_dir,
-                    MountDir=mount_dir
-                )
-            system(_command)
-            return mount_dir + ":" if directory.OS_THIS == directory.OS_WINDOW else mount_dir
+            return _max > (len(target) + 1)
 
-    @staticmethod
-    def _unconnect(mounted_dir):
-        if directory.OS_THIS == directory.OS_WINDOW:
-            system("NET USE {}: /DELETE".format(mounted_dir))
-        elif directory.OS_THIS == directory.OS_UBUNTU:
-            system("fuser -ck {}".format(mounted_dir))
-            system("sudo umount {}".format(mounted_dir))
+        @staticmethod
+        def del_obj(target, obj_num):
+            """
+            Arg:
+                target (list) : \n
+                obj_num (int, list[int], range) : \n
+            """
+            if isinstance(obj_num, (list, range)):
+                for _ct, _num in enumerate(obj_num):
+                    del target[_num - _ct]
+            elif isinstance(obj_num, int):
+                del target[obj_num]
 
-
-# FUNCTION
-def load_check():
-    print("!!! custom python module ais_utils _base load Success !!!")
+        @staticmethod
+        def clear_list(target):
+            del target[:]
