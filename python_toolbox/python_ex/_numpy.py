@@ -1,6 +1,8 @@
-from typing import Any, List, Dict
+from ast import alias
+from dataclasses import dataclass
+from typing import Any, List, Dict, Union
 import numpy as np
-from numpy import float32, ndarray
+from numpy import ndarray
 
 if __package__ == "":
     import _base
@@ -101,13 +103,18 @@ class file():
                 return None
 
 
-class base():
-    NP_type = {"uint8": np.uint8, "bool": np.bool8, "float32": np.float32}
+class np_base():
+    @dataclass
+    class np_dtype():
+        np_int32: alias       = np.int32
+        np_uint8: alias     = np.uint8
+        np_bool: alias      = np.bool8
+        np_float32: alias   = np.float32
 
     @staticmethod
-    def get_array_from(sample, is_shape=False, value=0, dtype="uint8"):
+    def get_array_from(sample, is_shape=False, value=0, dtype: alias = np_dtype.np_uint8):
         _array = np.ones(sample) * value if is_shape else np.array(sample)
-        return base.type_converter(_array, dtype)
+        return np_base.type_converter(_array, dtype)
 
     @staticmethod
     def get_random_array(shape, range=[0, 1], norm_option=None, dtype="uint8"):
@@ -120,17 +127,18 @@ class base():
 
             _array = (_array * _term) + _min
 
-        return base.type_converter(_array, dtype)
+        return np_base.type_converter(_array, dtype)
 
     @staticmethod
     def normalization(array: ndarray):
         _m = np.mean(array)
         _std = np.std(array)
 
-        return (base.type_converter(array, float) - _m) / _std
+        return (np_base.type_converter(array, float) - _m) / _std
 
     @staticmethod
-    def type_converter(data: ndarray, to_type):
+    def type_converter(data: ndarray, to_type: alias):
+        # fix it
         if to_type in ["uint", "uint8", np.uint8]:
             _convert = data.astype(np.uint8)
         elif to_type in ["int32", "int", int]:
@@ -145,6 +153,8 @@ class base():
             _term = max(data) - min(data)
             _convert = np.round(data / _term)
             _convert = _convert.astype(np.bool8)
+        else:
+            _convert = data
         return _convert
 
     @staticmethod
@@ -179,7 +189,7 @@ class base():
 
             output = np.logical_and(under_cuted, over_cuted)
 
-        return output if ouput_type == "active_map" else array * base.type_converter(output, int)
+        return output if ouput_type == "active_map" else array * np_base.type_converter(output, int)
 
     @staticmethod
     def stack(data_list: list, channel=-1):
@@ -245,7 +255,7 @@ class cal():
             _theta = _theta - _theta * _filterd
 
         _tmp_holder[0] = np.logical_or(_tmp_holder[0], theta == _theta)
-        _tmp_holder = base.stack(_tmp_holder)
+        _tmp_holder = np_base.stack(_tmp_holder)
         _direction = np.argmax(_tmp_holder, -1)
 
         return _direction
@@ -287,7 +297,7 @@ class image():
         else:
             # else image
             divide_data = [image[ct] for ct in range(img_shape[0])]
-            return base.stack(divide_data)
+            return np_base.stack(divide_data)
 
     @staticmethod
     def conver_to_first_channel(image):
@@ -298,7 +308,7 @@ class image():
         else:
             # else image
             divide_data = [image[:, :, ct] for ct in range(img_shape[-1])]
-            return base.stack(divide_data, 0)
+            return np_base.stack(divide_data, 0)
 
     @staticmethod
     def direction_check(object_data: ndarray, direction_array: ndarray, check_list: List[int], is_bidirectional: bool = True):
@@ -345,7 +355,7 @@ class image():
         # make empty classfication
         _h, _w, _ = color_map.shape
         _c = len(color_list)  # color list -> [class 0 color, class 1 color, ... ignore color]
-        classfication = base.get_array_from([_h, _w, _c], True)
+        classfication = np_base.get_array_from([_h, _w, _c], True)
 
         # color compare
         for _id in range(_c - 1):  # last channel : ignore
@@ -366,7 +376,7 @@ class image():
 
     @staticmethod
     def classfication_resize(original, size):
-        _new = base.get_array_from(size + [original.shape[-1], ], True)
+        _new = np_base.get_array_from(size + [original.shape[-1], ], True)
 
         _pos = np.where(original == 1)
         _new_pos = []
@@ -383,82 +393,77 @@ class image():
         return np.fromstring(string, dtype=np.uint8).reshape((h, w, c))
 
 
-class log():
-    log_info: Dict[str, str] = {}
-    log_data: Dict[str, ndarray] = {}
+class labeled_holder():
+    info: Dict[str, Any] = {}
 
-    def __init__(self, parameters: Dict[str, Dict]) -> None:
-        """
-        parameters: logging parameters
-        """
-        self.set_log_holder(parameters)
+    data: Dict[str, Union[Dict, ndarray]] = {}
+    holder: Dict[str, Union[Dict, None]] = {}
 
-    def set_log_holder(self, logging_tree: Dict[str, Dict], root: dict = None):
-        _root = self.log_data if root is None else root
+    def __init__(self, label: Dict[str, Union[Dict, alias]], info: Dict[str, Any]) -> None:
+        self.set_label(label, self.data, self.holder)
+        self.holder_info = info if info is not None else {}
 
-        for _node_name in logging_tree.keys():
-            _under_nodes_names = logging_tree[_node_name].keys()
-            if len(_under_nodes_names):  # _under_nodes exist
-                """
-                logging_root
-                  L ...
-                  L _logging_node => logging_tree[_node_name] !!! here !!!
-                      L _under_nodes => _logging_node[_under_node_name]
-                      L ...
-                  L ...
-                """
-                _root[_node_name] = {}
-                self.set_log_holder(logging_tree[_node_name], _root[_node_name])
-            else:  # _under_nodes not exist
-                """
-                logging_root
-                  L ...
-                  L _node_name  !!! here !!!
-                  L ...
-                """
-                _root[_node_name] = np.array([])
+    def set_info(self, info: Dict[str, Any]):
+        for _info_key in info.keys():
+            self.holder_info[_info_key] = info[_info_key]
 
-    def info_update(self, key: str, value: Any):
-        self.log_info[key] = value
+    def set_label(self, label: Dict[str, Union[Dict, alias]], data_root: dict = None, holder_root: dict = None):
+        # root check
+        if data_root is None and holder_root is None:
+            data_root = {}
+            holder_root = {}
+        else:
+            assert data_root.keys() == holder_root.keys()
 
-    def update(self, data: Dict, holder: Dict = None):
-        _holder = self.log_data if holder is None else holder
+        # set label holder
+        for _label_name in label.keys():
+            data_root[_label_name] = {}
+            holder_root[_label_name] = {}
 
-        # data -> dict; dict => Dict[str, dict or ndarray]
-        for _node_name in data.keys():
-            if _node_name in _holder.keys():
-                _node_data = data[_node_name]
-                if isinstance(_node_data, dict):  # go to under data node
-                    self.update(_node_data, _holder[_node_name])
-                else:  # data update
-                    _holder[_node_name] = np.append(_holder[_node_name], np.array(_node_data))
+            label_node = label[_label_name]
 
-    def data_convert(self, holder=None):
-        _holder = self.log_data if holder is None else holder
-        _copy = _holder.copy()
+            if isinstance(label_node, dict):  # Nodes exist over 2 levels below.
+                self.set_label(label_node, data_root[_label_name], holder_root[_label_name])
 
-        for _node_name in _holder.keys():
-            _node_data = _holder[_node_name]
-            if isinstance(_node_data, dict):  # go to under data node
-                _copy[_node_name] = self.data_convert(_node_data)
+            elif isinstance(label_node, alias):  # end point node
+                data_root[_label_name] = np.array([], dtype=label_node)
+                holder_root[_label_name] = None
+
+    def update(self, data_holder: Dict[str, Union[Dict, int, float, str, None]], root: Dict[str, Union[Dict, ndarray]] = None):
+        for _node_key in data_holder.keys():
+            _holder_node = data_holder[_node_key]
+
+            if isinstance(_holder_node, dict):  # go to under node
+                self.update(_holder_node, self.data[_node_key])
+
             else:  # data update
-                try:
-                    _copy[_node_name] = _copy[_node_name].item()
-                except ValueError:
-                    _copy[_node_name] = _copy[_node_name].tolist()
+                if root is None:
+                    self.data[_node_key] = np.append(self.data[_node_key], np.array(_holder_node))
+                else:
+                    root[_node_key] = np.append(root[_node_key], np.array(_holder_node))
+                _holder_node = None
 
-        return _copy
+    def __data_converter(self, data: Dict[str, Union[Dict, ndarray]] = None):
+        converted_data = {}
+        for _node_key in (self.data.keys() if data is None else data.keys()):
+            _node = self.data[_node_key] if data is None else data[_node_key]
 
-    def save(self, save_dir, file_name="log.json"):
+            if isinstance(_node, dict):  # go to under node
+                _converted_data = self.__data_converter(_node)
+                converted_data[_node_key] = _converted_data
+            else:  # log data(np.array) convert to list
+                converted_data[_node_key] = _node.tolist()
+        return converted_data
+
+    def save(self, save_dir: str, file_name: str = "log.json"):
+        _convert_data = self.__data_converter()
         save_pakage = {
-            "info": self.log_info,
-            "data": self.data_convert()}
-        return save_pakage if save_dir is None else _base.file._json(save_dir, file_name, save_pakage, True)
+            "info": self.info,
+            "data": _convert_data}
 
-    def load():
-        pass
+        _base.file._json(save_dir, file_name, save_pakage, True)
 
-    def plot(self):
+    def load(self):
         pass
 
 
@@ -482,7 +487,7 @@ class evaluation():
         line_label = np.reshape(label, -1)
         line_result = np.reshape(result, -1)
 
-        category_array_1d = base.bincount(line_label * class_num + line_result, class_num * class_num)
+        category_array_1d = np_base.bincount(line_label * class_num + line_result, class_num * class_num)
         category_array_2d = np.reshape(category_array_1d, (class_num, class_num))
 
         _inter = np.diag(category_array_2d)
