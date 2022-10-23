@@ -1,4 +1,3 @@
-from ast import alias
 from dataclasses import dataclass
 from typing import Any, List, Dict, Union
 import numpy as np
@@ -12,6 +11,14 @@ else:
     from . import _base
 
 _error_message = _e.Custom_error("AIS_utils", "_numpy")
+
+
+@dataclass
+class np_dtype():
+    np_int32: type      = np.int32
+    np_uint8: type      = np.uint8
+    np_bool: type       = np.bool8
+    np_float32: type    = np.float32
 
 
 class file():
@@ -104,15 +111,9 @@ class file():
 
 
 class np_base():
-    @dataclass
-    class np_dtype():
-        np_int32: alias       = np.int32
-        np_uint8: alias     = np.uint8
-        np_bool: alias      = np.bool8
-        np_float32: alias   = np.float32
 
     @staticmethod
-    def get_array_from(sample, is_shape=False, value=0, dtype: alias = np_dtype.np_uint8):
+    def get_array_from(sample, is_shape=False, value=0, dtype: type = np_dtype.np_uint8):
         _array = np.ones(sample) * value if is_shape else np.array(sample)
         return np_base.type_converter(_array, dtype)
 
@@ -137,22 +138,14 @@ class np_base():
         return (np_base.type_converter(array, float) - _m) / _std
 
     @staticmethod
-    def type_converter(data: ndarray, to_type: alias):
+    def type_converter(data: ndarray, to_type: type):
         # fix it
-        if to_type in ["uint", "uint8", np.uint8]:
-            _convert = data.astype(np.uint8)
-        elif to_type in ["int32", "int", int]:
-            _convert = data.astype(np.int32)
-        elif to_type in ["int64", ]:
-            _convert = data.astype(np.int64)
-        elif to_type in ["float32", "float", float]:
-            _convert = data.astype(np.float32)
-        elif to_type in ["float64", ]:
-            _convert = data.astype(np.float64)
-        elif to_type in ["bool", bool]:
+        if to_type in ["bool", bool]:
             _term = max(data) - min(data)
             _convert = np.round(data / _term)
             _convert = _convert.astype(np.bool8)
+        elif to_type is not None:
+            _convert = data.astype(to_type)
         else:
             _convert = data
         return _convert
@@ -190,6 +183,24 @@ class np_base():
             output = np.logical_and(under_cuted, over_cuted)
 
         return output if ouput_type == "active_map" else array * np_base.type_converter(output, int)
+
+    @staticmethod
+    def range_converter(array: ndarray, from_range: List[Union[int, float]], to_range: List[Union[int, float]], dtype: np_dtype) -> ndarray:
+        _from_range_max = from_range[0]
+        _from_range_min = from_range[1]
+        _from_term = _from_range_max - _from_range_min
+
+        _to_range_max = to_range[0]
+        _to_range_min = to_range[1]
+        _to_term = _to_range_max - _to_range_min
+
+        _convert = (array - _from_range_min) / _from_term
+        _convert = (_convert * _to_term) + _to_range_min
+
+        if dtype in [np_dtype.np_uint8, np_dtype.np_int32]:
+            _convert = np.round(_convert)
+
+        return np_base.type_converter(_convert, dtype)
 
     @staticmethod
     def stack(data_list: list, channel=-1):
@@ -261,7 +272,27 @@ class cal():
         return _direction
 
 
-class image():
+class image_process():
+    @staticmethod
+    def image_normalization(image: ndarray, mean: List[float] = [0.485, 0.456, 0.40], std: List[float] = [0.229, 0.224, 0.225]):
+        _, _, _c = image.shape
+        _norm_image = np_base.get_array_from(image, dtype=np_dtype.np_float32)
+
+        for _ct_c in range(_c):
+            _norm_image[:, :, _ct_c] = ((image[:, :, _ct_c] / 255) - mean[_ct_c]) / std[_ct_c]
+
+        return _norm_image
+
+    @staticmethod
+    def image_denormalization(norm_image: ndarray, mean: List[float] = [0.485, 0.456, 0.40], std: List[float] = [0.229, 0.224, 0.225]):
+        _, _, _c = norm_image.shape
+        _denorm_image = np_base.get_array_from(norm_image, dtype=np_dtype.np_uint8)
+
+        for _ct_c in range(_c):
+            _denorm_image[:, :, _ct_c] = (_denorm_image[:, :, _ct_c] * std[_ct_c]) + mean[_ct_c]
+
+        return np_base.type_converter(_denorm_image, np_dtype.np_uint8)
+
     @staticmethod
     def distance(delta_x: ndarray, delta_y: ndarray):
         return np.sqrt(np.square(delta_x, dtype=np.float32) + np.square(delta_y, dtype=np.float32), dtype=np.float32)
@@ -315,15 +346,24 @@ class image():
         filtered = np.zeros_like(object_data)
         for _direction in check_list:
             _tmp_direction_check = np.ones_like(object_data)
-            _label = image.image_shift(object_data, _direction, 1)
+            _label = image_process.image_shift(object_data, _direction, 1)
             _tmp_direction_check *= (object_data * (direction_array == _direction)) > _label
             if is_bidirectional:
-                _label = image.image_shift(object_data, _direction + 4, 1)
+                _label = image_process.image_shift(object_data, _direction + 4, 1)
                 _tmp_direction_check *= (object_data * (direction_array == _direction)) > _label
 
             filtered += _tmp_direction_check
 
         return filtered
+
+    @staticmethod
+    def color_finder(image: ndarray, color_list: Union[int, List[int]]):
+        _holder: List[ndarray] = []
+        for _color in color_list:
+            _finded = np.all((image == _color), 2) if isinstance(_color, list) else (image == _color)
+            _holder.append(_finded)
+
+        return _holder[0].astype(int) if len(_holder) == 1 else np.logical_or(*[data for data in _holder])
 
     # classfication -> (h, w, class count)
     # class map     -> (h, w)
@@ -331,7 +371,7 @@ class image():
     @staticmethod
     def classfication_to_class_map(classfication):
         # classfication(h, w, class count) -> class map(h, w, 1)
-        classfication = image.conver_to_first_channel(classfication)
+        classfication = image_process.conver_to_first_channel(classfication)
         return np.argmax(classfication, axis=0)
 
     @staticmethod
@@ -393,80 +433,6 @@ class image():
         return np.fromstring(string, dtype=np.uint8).reshape((h, w, c))
 
 
-class labeled_holder():
-    info: Dict[str, Any] = {}
-
-    data: Dict[str, Union[Dict, ndarray]] = {}
-    holder: Dict[str, Union[Dict, None]] = {}
-
-    def __init__(self, label: Dict[str, Union[Dict, alias]], info: Dict[str, Any]) -> None:
-        self.set_label(label, self.data, self.holder)
-        self.holder_info = info if info is not None else {}
-
-    def set_info(self, info: Dict[str, Any]):
-        for _info_key in info.keys():
-            self.holder_info[_info_key] = info[_info_key]
-
-    def set_label(self, label: Dict[str, Union[Dict, alias]], data_root: dict = None, holder_root: dict = None):
-        # root check
-        if data_root is None and holder_root is None:
-            data_root = {}
-            holder_root = {}
-        else:
-            assert data_root.keys() == holder_root.keys()
-
-        # set label holder
-        for _label_name in label.keys():
-            data_root[_label_name] = {}
-            holder_root[_label_name] = {}
-
-            label_node = label[_label_name]
-
-            if isinstance(label_node, dict):  # Nodes exist over 2 levels below.
-                self.set_label(label_node, data_root[_label_name], holder_root[_label_name])
-
-            elif isinstance(label_node, alias):  # end point node
-                data_root[_label_name] = np.array([], dtype=label_node)
-                holder_root[_label_name] = None
-
-    def update(self, data_holder: Dict[str, Union[Dict, int, float, str, None]], root: Dict[str, Union[Dict, ndarray]] = None):
-        for _node_key in data_holder.keys():
-            _holder_node = data_holder[_node_key]
-
-            if isinstance(_holder_node, dict):  # go to under node
-                self.update(_holder_node, self.data[_node_key])
-
-            else:  # data update
-                if root is None:
-                    self.data[_node_key] = np.append(self.data[_node_key], np.array(_holder_node))
-                else:
-                    root[_node_key] = np.append(root[_node_key], np.array(_holder_node))
-                _holder_node = None
-
-    def __data_converter(self, data: Dict[str, Union[Dict, ndarray]] = None):
-        converted_data = {}
-        for _node_key in (self.data.keys() if data is None else data.keys()):
-            _node = self.data[_node_key] if data is None else data[_node_key]
-
-            if isinstance(_node, dict):  # go to under node
-                _converted_data = self.__data_converter(_node)
-                converted_data[_node_key] = _converted_data
-            else:  # log data(np.array) convert to list
-                converted_data[_node_key] = _node.tolist()
-        return converted_data
-
-    def save(self, save_dir: str, file_name: str = "log.json"):
-        _convert_data = self.__data_converter()
-        save_pakage = {
-            "info": self.info,
-            "data": _convert_data}
-
-        _base.file._json(save_dir, file_name, save_pakage, True)
-
-    def load(self):
-        pass
-
-
 class evaluation():
     class IoU():
         def __init__(self, class_num):
@@ -483,76 +449,76 @@ class evaluation():
 
     @staticmethod
     # in later fix it
-    def iou(result, label, class_num):
-        line_label = np.reshape(label, -1)
-        line_result = np.reshape(result, -1)
+    def iou(result: ndarray, label: ndarray, class_num: int, ignore_class: List[int] = []):
+        """
 
-        category_array_1d = np_base.bincount(line_label * class_num + line_result, class_num * class_num)
-        category_array_2d = np.reshape(category_array_1d, (class_num, class_num))
+        """
+        # result -> [h, w]
+        # label -> [h, w]
 
-        _inter = np.diag(category_array_2d)
-        _uni = np.zeros(class_num)
+        iou = []
+        _G_interest = np_base.get_array_from(result.shape, True)
+        for _ig_class in ignore_class:
+            _G_interest = np.logical_or(_G_interest, result != _ig_class)
 
-        for _class_ct in range(class_num):
-            _w_range = range(_class_ct * class_num, (_class_ct + 1) * class_num)
-            _h_range = range(_class_ct, class_num * (class_num - 1) + _class_ct + 1, class_num)
-            _uni[_class_ct] = \
-                np.sum(category_array_1d[_w_range]) + np.sum(category_array_1d[_h_range]) - _inter[_class_ct]
+        for _class in range(class_num):
+            _G_result = (result == _class)
+            _G_label = (label == _class)
 
-        return _inter / _uni
+            _intersection = np.logical_and(_G_result, _G_label)
+            _union = np.logical_and(np.logical_or(_G_result, _G_label), _G_interest)
+
+            iou.append(_intersection.sum() / _union.sum() if _union.sum() else 0.00)
+
+        return np_base.get_array_from(iou, dtype=np_dtype.np_float32)
 
     @staticmethod
-    def miou(result, label, class_num):
-        iou = evaluation.iou(result, label, class_num)
-        return np.mean(iou)
+    def miou(result: ndarray, label: ndarray, class_num: int, ignore_class: List[int] = []):
+        iou = evaluation.iou(result, label, class_num, ignore_class)
+        _used_class = list(range(class_num))
+        for _ig_class in ignore_class:
+            _used_class.remove(_ig_class)
+
+        return [iou, np.mean(iou[_used_class])]
 
     class baddeley():
-        def __init__(self, p) -> None:
+        def __init__(self, p: int = 2) -> None:
             self.p = p
 
-        def __call__(self, image, target) -> float:
-            self.get_value(image, target)
+        def __call__(self, image: ndarray, target: ndarray) -> float:
+            return self.get_value(image, target)
 
-        def get_value(self, image, target):
-            c = np.sqrt(target.shape * target.shape).item()
+        def get_value(self, image: ndarray, target: ndarray):
+            c = np.sqrt(np.sum(np.array(target.shape) * np.array(target.shape))).item()
             N = target.shape[0] * target.shape[1]
+            _h_map = np.array([np.ones(target.shape[1]) * _h_map for _h_map in range(target.shape[0])])
+            _w_map = np.array([list(range(target.shape[1])) for _ct in range(target.shape[0])])
 
-            tager_edge_points = self.get_edge_points(target)
-            image_edge_points = self.get_edge_points(image)
+            tager_edge_points = np.where(target >= 1)
+            if len(tager_edge_points[0]):
+                _h_target_map = np.abs(_h_map[:, :, np.newaxis] - (np.ones((list(target.shape) + [1, ])) * tager_edge_points[0]))
+                _w_target_map = np.abs(_w_map[:, :, np.newaxis] - (np.ones((list(target.shape) + [1, ])) * tager_edge_points[1]))
 
-            # compare target
-            compare_target_list = []
-            compare_image_list = []
-            for _h in range(image.shape[0]):
-                for _w in range(image.shape[1]):
-                    # get w(d(x, A))
-                    compare_target_list.append(min(self.func_d([_h, _w], tager_edge_points), c))
-                    # get w(d(x, B))
-                    compare_image_list.append(min(self.func_d([_h, _w], image_edge_points), c))
+                _target_map = np.min(np.sqrt((_h_target_map * _h_target_map) + (_w_target_map * _w_target_map)), -1) / c
+                _target_map = np.where(_target_map >= 1, 1, _target_map)
 
-            compare_target_list = np.array(compare_target_list)
-            compare_image_list = np.array(compare_image_list)
+            else:
+                _target_map = np.zeros(target.shape)
+
+            image_edge_points = np.where(image >= 1)
+            if len(image_edge_points[0]):
+                _h_image_map = np.abs(_h_map[:, :, np.newaxis] - (np.ones((list(image.shape) + [1, ])) * image_edge_points[0]))
+                _w_image_map = np.abs(_w_map[:, :, np.newaxis] - (np.ones((list(image.shape) + [1, ])) * image_edge_points[1]))
+
+                _image_map = np.min(np.sqrt((_h_image_map * _h_image_map) + (_w_image_map * _w_image_map)), -1) / c
+                _image_map = np.where(_image_map >= 1, 1, _image_map)
+
+            else:
+                _image_map = np.zeros(image.shape)
 
             # cal |w(d(x, A))-w(d(x, B))|
-            tmp_holder = np.abs(compare_target_list - compare_image_list)
-            return (np.sum(np.power(tmp_holder, self.p)) / N) ** (1.0 / float(self.p))
-
-        @staticmethod
-        def get_edge_points(image):
-            _h, _w = image.shape
-            edge_point_holder = []
-            for _h_ct in range(_h):
-                for _w_ct in range(_w):
-                    if image[_h_ct, _w_ct]:
-                        edge_point_holder.append([_h_ct, _w_ct])
-            return np.array(edge_point_holder)
-
-        @staticmethod
-        def func_d(position, edge_points):
-            interval_list = np.abs(edge_points - position)
-            min_interval = interval_list[np.argmin(np.sum(interval_list, 1))]
-
-            return np.sqrt(np.sum(min_interval * min_interval)).item()
+            _edge_compare = np.abs(_target_map - _image_map)
+            return (np.sum(np.power(_edge_compare, self.p)) / N) ** (1.0 / float(self.p))
 
     class Confustion_Matrix():
         def Calculate_Confusion_Matrix(array: np.ndarray, target: np.ndarray, interest: np.ndarray = None) -> list:

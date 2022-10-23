@@ -10,7 +10,7 @@ Requirement
 """
 
 # Import module
-from typing import List
+from typing import Dict, List, Union
 import cv2
 import random
 from dataclasses import dataclass, field
@@ -20,11 +20,13 @@ from enum import Enum
 if __package__ == "":
     import _base
     import _numpy
+    from _numpy import np_base, np_dtype
     import _error as _e
 
 else:
     from . import _base
     from . import _numpy
+    from ._numpy import np_base, np_dtype
     from . import _error as _e
 
 _error_message = _e.Custom_error("AIS_utils", "_cv2")
@@ -43,7 +45,7 @@ class C_position(Enum):
 
 
 class R_option(Enum):
-    ZtoM = 0  # [0, 255]
+    ZtoFF = 0  # [0, 255]
     ZtoO = 1  # [0, 1.0]
 
 
@@ -53,7 +55,11 @@ class CVT_option(Enum):
     BGR2RGB = 2
 
 
-# extention about read and write
+class Image_direction(Enum):
+    Hight = 0
+    width = 1
+
+
 class file():
     # option
     DEBUG = False
@@ -63,7 +69,7 @@ class file():
 
     @classmethod
     def image_read(self, filename: str, color_option: Color_option = Color_option.BGR) -> _numpy.ndarray:
-        if not _base.file._exist_check(filename):
+        if not _base.File._exist_check(filename):
             _error_message.variable_stop(
                 "file.image_read",
                 ["filename", ],
@@ -90,8 +96,8 @@ class file():
 
     @classmethod
     def image_write(self, file_dir: str, image):
-        filename = _base.file._name_from_path(file_dir)
-        if not _base.file._extension_check(filename, self.IMAGE_EXT):
+        filename = _base.File._name_from_path(file_dir)
+        if not _base.File._extension_check(filename, self.IMAGE_EXT):
             if self.DEBUG:
                 _error_message.variable(
                     "file.image_write",
@@ -103,7 +109,7 @@ class file():
     @staticmethod
     def video_capture(location, is_file=False):
         if is_file:
-            if not _base.directory._exist_check(location):
+            if not _base.Directory._exist_check(location):
                 _error_message.variable_stop(
                     "file.image_read",
                     "Have some problem in parameter 'location'. Not exist")
@@ -111,10 +117,10 @@ class file():
         return cap
 
     @classmethod  # in later fix
-    def video_write(self, filename, video_size, frame=30):
+    def video_write(self, filename: str, video_size, frame=30):
         video_format = filename.split("/")[-1].split(".")[-1]
 
-        if not _base.file._extension_check(video_format, self.VIDEO_EXT):
+        if not _base.File._extension_check(video_format, self.VIDEO_EXT):
             if self.DEBUG:
                 _error_message.variable(
                     "file.video_write",
@@ -132,27 +138,24 @@ class file():
         return cv2.VideoWriter(filename, fourcc, frame, (_w, _h))
 
 
-# extention about image process
-class base():
-    M = 255
-
+class cv_base():
     @staticmethod
     def image_stack(images, channel_option: C_position):
         if channel_option.value:  # stack to last channel
             _axis = -1
         else:               # stack to first channel
             _axis = 0
-        return _numpy.np_base.stack(images, _axis)
+        return np_base.stack(images, _axis)
 
     @staticmethod
     def channel_converter(image, channel_option: C_position):
         if channel_option.value:  # [w, h, c]
-            return _numpy.image.conver_to_last_channel(image)
+            return _numpy.image_process.conver_to_last_channel(image)
         else:  # [c, w, h]
-            return _numpy.image.conver_to_first_channel(image)
+            return _numpy.image_process.conver_to_first_channel(image)
 
     @staticmethod
-    def resize(image, size: list):
+    def resize(image: _numpy.ndarray, size: list):
         _h, _w = image.shape[:2]
         _interpolation = cv2.INTER_AREA
 
@@ -177,13 +180,13 @@ class base():
     @classmethod
     def range_converter(self, image, form_range: R_option, to_range: R_option):
         if form_range == R_option.ZtoO:
-            if to_range == R_option.ZtoM:  # convert to [0.0, 1.0] -> [0, 255]
-                return _numpy.np_base.type_converter(image * self.M, "uint8")
+            if to_range == R_option.ZtoFF:  # convert to [0.0, 1.0] -> [0, 255]
+                return np_base.type_converter(image * 0xff, "uint8")
             else:
                 return image
-        elif form_range == R_option.ZtoM:
+        elif form_range == R_option.ZtoFF:
             if to_range == R_option.ZtoO:  # convert to [0, 255] -> [0.0, 1.0]
-                return image / 255
+                return image / 0xFF
             else:
                 return image
 
@@ -197,17 +200,68 @@ class base():
             return cv2.cvtColor(image, cv2.COLOR_BGR2RGB)
 
     @staticmethod
-    def filtering(image: _numpy.np.ndarray, array):
+    def filtering(image: _numpy.ndarray, array):
         if len(image.shape) > 2:
             # color image
-            holder = _numpy.np_base.get_array_from(image)
+            holder = np_base.get_array_from(image)
             for _ch_ct in range(image.shape[-1]):
-                holder[:, :, _ch_ct] = base.filtering(image[:, :, _ch_ct], array)
+                holder[:, :, _ch_ct] = cv_base.filtering(image[:, :, _ch_ct], array)
             return holder
         else:
             return cv2.filter2D(image, cv2.CV_64F, array)
 
     @staticmethod
+    def padding(image: _numpy.ndarray, padding: Union[int, List[int]], value: int):
+        """
+        padding
+            int  A              -> [top : A, bottom: A, left : A, right: A]\n
+            list [A, B]         -> [top : A, bottom: A, left : B, right: B]\n
+            list [A, B, C, D]   -> [top : A, bottom: B, left : C, right: D]\n
+        """
+        # make holder -> in later add multi padding option
+        if isinstance(padding, int):
+            _t_pad, _b_pad, _l_pad, _r_pad = [padding, padding, padding, padding]
+        elif isinstance(padding, list):
+            if len(padding) == 2:
+                # [hight_pad, width_pad]
+                _t_pad, _b_pad, _l_pad, _r_pad = [padding[0], padding[0], padding[1], padding[1]]
+            elif len(padding) == 4:
+                # [top, bottom, left, right]
+                _t_pad, _b_pad, _l_pad, _r_pad = padding
+
+        if len(image.shape) == 3:
+            _h, _w, _c = image.shape
+            _holder_shape = [_h + (_t_pad + _b_pad), _w + (_l_pad + _r_pad), _c]
+        elif len(image.shape) == 2:
+            _h, _w = image.shape
+            _holder_shape = [_h + (_t_pad + _b_pad), _w + (_l_pad + _r_pad)]
+
+        _holder = np_base.get_array_from(_holder_shape, True, value)
+
+        _t_pad = _t_pad if _t_pad else None
+        _b_pad = -_b_pad if _b_pad else None
+        _l_pad = _l_pad if _l_pad else None
+        _r_pad = -_r_pad if _r_pad else None
+
+        _holder[_t_pad: _b_pad, _l_pad: _r_pad] = image
+
+        return _holder
+
+    @staticmethod
+    def unpadding(image: _numpy.ndarray, padding: Union[int, List[int]]):
+        # make holder -> in later add multi padding option
+        if isinstance(padding, int):
+            _t_pad, _b_pad, _l_pad, _r_pad = [padding, padding, padding, padding]
+        elif isinstance(padding, list):
+            if len(padding) == 2:
+                # [hight_pad, width_pad]
+                _t_pad, _b_pad, _l_pad, _r_pad = [padding[0], padding[0], padding[1], padding[1]]
+            elif len(padding) == 4:
+                # [top, bottom, left, right]
+                _t_pad, _b_pad, _l_pad, _r_pad = padding
+
+        return image[_t_pad: -_b_pad, _l_pad: -_r_pad]
+
     class blur():
         default = {
             "gaussian": {
@@ -232,8 +286,8 @@ class edge():
         def sobel(image: _numpy.ndarray, is_euclid: bool = True):
             if len(image.shape) > 2:
                 # color image
-                delta_holder = _numpy.np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
-                direction_holder = _numpy.np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
+                delta_holder = np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
+                direction_holder = np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
                 for _ch_ct in range(image.shape[-1]):
                     result = edge.gradient.sobel(image[:, :, _ch_ct], is_euclid)
                     delta_holder += result[0]
@@ -241,8 +295,8 @@ class edge():
 
                 return delta_holder / 3, (direction_holder / 3).round()
             else:
-                dx = base.filtering(image, _numpy.np_base.get_array_from([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype="float"))
-                dy = base.filtering(image, _numpy.np_base.get_array_from([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype="float"))
+                dx = cv_base.filtering(image, np_base.get_array_from([[-1, 0, 1], [-2, 0, 2], [-1, 0, 1]], dtype="float"))
+                dy = cv_base.filtering(image, np_base.get_array_from([[-1, -2, -1], [0, 0, 0], [1, 2, 1]], dtype="float"))
                 dxy = _numpy.cal.distance(dx, dy, is_euclid)
                 direction = _numpy.cal.get_direction(dx, dy)
                 return dxy, direction
@@ -251,57 +305,58 @@ class edge():
     def gradient_to_edge(gradient: List[_numpy.ndarray], threshold: List[int] = 1, is_edge_shrink: bool = True, is_active_map: bool = False):
         # gradient -> [delta, direction]
         _delta = gradient[0]
-        _filterd = _numpy.np_base.range_cut(_numpy.np_base.normalization(_delta), [threshold, ], "upper")
+        _filterd = np_base.range_cut(np_base.normalization(_delta), [threshold, ], "upper")
 
         if is_edge_shrink:
             _direction = gradient[1]
-            _edge = _numpy.image.direction_check(_delta * _filterd, _direction, [0, 1, 2, 3])
+            _edge = _numpy.image_process.direction_check(_delta * _filterd, _direction, [0, 1, 2, 3])
         else:
             _edge = (_filterd != 0)
 
-        return _edge if is_active_map else _numpy.np_base.type_converter(255 * _edge, "uint")
+        return _edge if is_active_map else np_base.type_converter(0xFF * _edge, "uint")
 
     @staticmethod
-    def sobel(image: _numpy.np.ndarray, threshold: List[int] = 1, is_euclid: bool = True, is_edge_shrink: bool = True, is_active_map: bool = False):
+    def sobel(image: _numpy.ndarray, threshold: List[int] = 1, is_euclid: bool = True, is_edge_shrink: bool = True, is_active_map: bool = False):
         if len(image.shape) > 2:
             # color image
-            holder = _numpy.np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
+            holder = np_base.get_array_from(image.shape[:2], is_shape=True, value=0, dtype="float32")
             for _ch_ct in range(image.shape[-1]):
                 holder += edge.sobel(image[:, :, _ch_ct], threshold, is_euclid, is_edge_shrink, True)
             holder = (holder >= 2)
-            return holder if is_active_map else _numpy.np_base.type_converter(255 * holder, "uint8")
+            return holder if is_active_map else np_base.type_converter(0xFF * holder, "uint8")
         else:
             dx = cv2.Sobel(image, -1, 1, 0, delta=128)
             dy = cv2.Sobel(image, -1, 0, 1, delta=128)
 
             dxy = _numpy.cal.distance(dx, dy) if is_euclid else cv2.addWeighted(dx, 0.5, dy, 0.5, 0)
-            _edge = _numpy.np_base.range_cut(_numpy.np_base.normalization(dxy), [-threshold, threshold], ouput_type="value")
+            _edge = np_base.range_cut(np_base.normalization(dxy), [-threshold, threshold], ouput_type="value")
 
             if is_edge_shrink:
                 direction = _numpy.cal.get_direction(dx, dy)
-                _edge = _numpy.image.direction_check(_edge, direction, [0, 1, 2, 3])
+                _edge = _numpy.image_process.direction_check(_edge, direction, [0, 1, 2, 3])
 
             else:
                 _edge = (_edge != 0)
 
-            return _edge if is_active_map else _numpy.np_base.type_converter(255 * _edge, "uint")
+            return _edge if is_active_map else np_base.type_converter(0xFF * _edge, "uint")
 
     @staticmethod
-    def canny(gray_image, ths, k_size=3, range=R_option.ZtoM, channel=C_position.Last):
+    def canny(gray_image, ths, k_size=3, range=R_option.ZtoFF, channel=C_position.Last):
         _high = ths[0]
         _low = ths[1]
 
         canny_image = cv2.Canny(gray_image, _low, _high, k_size)  # [h, w]
         if channel is not None:
-            canny_image = base.image_stack([canny_image, canny_image, canny_image], channel)
+            canny_image = cv_base.image_stack([canny_image, canny_image, canny_image], channel)
 
-        return base.range_converter(canny_image, R_option.ZtoM, range)
+        return cv_base.range_converter(canny_image, R_option.ZtoFF, range)
 
 
 class gui_process():
     @staticmethod
-    def display(image, dispaly_window):
-        pass
+    def display(image: _numpy.ndarray, dispaly_window: str, ms_delay: int = -1):
+        cv2.imshow(dispaly_window, image)
+        return cv2.waitKeyEx(ms_delay)
 
     def image_cover():
         pass
@@ -320,7 +375,7 @@ class gui_process():
 class draw():
     @dataclass
     class pen():
-        color: list = field(default_factory=lambda: [255, 255, 255])
+        color: list = field(default_factory=lambda: [0xFF, 0xFF, 0xFF])
         thickness: int = 1
 
     @dataclass
@@ -328,65 +383,75 @@ class draw():
         x: int = 0
         y: int = 0
 
-    @staticmethod
-    def _padding(image: _numpy.np.ndarray, padding):
-        # make holder -> in later add multi padding option
-        if isinstance(padding, int):
-            _t_pad, _b_pad, _l_pad, _r_pad = [padding, padding, padding, padding]
-        elif isinstance(padding, list):
-            if len(padding) == 2:
-                # [hight_pad, weidth_pad]
-                pass
-            elif len(padding) == 4:
-                # [top, bottom, left, right]
-                pass
+    class text_position(Enum):
+        Inside = 0b10000
+        Outside = 0b00000
+        Top = 0b00001
+        Middle = 0b00010
+        Bottom = 0b00000
+        Left = 0b00100
+        Normal = 0b01000
+        Right = 0b00000
 
+    @staticmethod
+    def merge(image: List[_numpy.ndarray], direction: Image_direction, interval: int = 10, interval_color: int = 255):
+        _merge_img = image[0]
+        if direction == Image_direction.Hight:
+            for _img in image[1:]:
+                _merge_img = cv_base.padding(_merge_img, [0, interval, 0, 0], interval_color)
+                _merge_img = cv2.vconcat((_merge_img, _img))
+        else:  # width
+            for _img in image[1:]:
+                _merge_img = cv_base.padding(_merge_img, [0, 0, 0, interval], interval_color)
+                _merge_img = cv2.hconcat((_merge_img, _img))
+
+        return _merge_img
+
+    @staticmethod
+    def text(image: _numpy.ndarray, text: str):
+        [_text_w, _text_h], _ = cv2.getTextSize(text=text, fontFace=cv2.FONT_HERSHEY_DUPLEX, fontScale=1, thickness=2)
+        text_padding = 10
         if len(image.shape) == 3:
             _h, _w, _c = image.shape
-            _holder_shape = [_h + (_t_pad + _b_pad), _w + (_l_pad + _r_pad), _c]
+            _text_shell_size = [_text_h + (2 * text_padding), _text_w + (2 * text_padding), _c]
+            _tpye_image_size = [_h + _text_h, _w, _c]
+
         elif len(image.shape) == 2:
             _h, _w = image.shape
-            _holder_shape = [_h + (_t_pad + _b_pad), _w + (_l_pad + _r_pad)]
+            _text_shell_size = [_text_h + (2 * text_padding), _text_w + (2 * text_padding)]
+            _tpye_image_size = [_h + _text_h, _w]
 
-        _holder = _numpy.np_base.get_array_from(_holder_shape, True)
-        _holder[_t_pad: -_b_pad, _l_pad: -_r_pad] = image
+        _text_shell = np_base.get_array_from(_text_shell_size, True, 0xFF)
+        cv2.putText(img=_text_shell,
+                    text=text,
+                    org=(text_padding, _text_h + text_padding),
+                    fontScale=1,
+                    thickness=2,
+                    fontFace=cv2.FONT_HERSHEY_DUPLEX,
+                    color=0)
 
-        return _holder
+        _text_shell = cv_base.resize(_text_shell, [_text_h, _w])
+        _tpye_image = np_base.get_array_from(_tpye_image_size, True, 0xFF)
+        _tpye_image[:_h, :] = image
+        _tpye_image[_h:, :] = _text_shell
 
-    @staticmethod
-    def _unpadding(image, padding):
-        # make holder -> in later add multi padding option
-        if isinstance(padding, int):
-            _t_pad, _b_pad, _l_pad, _r_pad = [padding, padding, padding, padding]
-        elif isinstance(padding, list):
-            if len(padding) == 2:
-                # [hight_pad, weidth_pad]
-                pass
-            elif len(padding) == 4:
-                # [top, bottom, left, right]
-                pass
-
-        return image[_t_pad: -_b_pad, _l_pad: -_r_pad]
+        return _tpye_image
 
     @staticmethod
-    def _text(image, text):
+    def rectangle():
         pass
 
     @staticmethod
-    def _rectangle():
+    def circle():
         pass
 
     @staticmethod
-    def _circle():
-        pass
-
-    @staticmethod
-    def _oval():
+    def oval():
         pass
 
     @staticmethod
     def _polygon(image, pts, thick, color, is_close=True):
-        pts = _numpy.image.poly_points(pts)
+        pts = _numpy.image_process.poly_points(pts)
         if thick == -1:
             return cv2.fillConvexPoly(image, pts, color)
         else:
@@ -401,15 +466,15 @@ class draw():
         def __init__(self, size=None, sample=None) -> None:
             self.active_pen = draw.pen()
             if size is not None or sample is not None:
-                self.set_canvas(size, sample, is_color=[255, 255, 255])
+                self.set_canvas(size, sample, is_color=[0xFF, 0xFF, 0xFF])
 
         def set_pen(self, color, thickness=1):
             self.active_pen.color = color
             self.active_pen.thickness = thickness
 
         def set_canvas(self, size, sample=None, is_color=0):
-            self.background = _numpy.np_base.get_array_from(size, True, is_color) if sample is not None \
-                else _numpy.np_base.get_array_from(sample, False, is_color)
+            self.background = np_base.get_array_from(size, True, is_color) if sample is not None \
+                else np_base.get_array_from(sample, False, is_color)
 
         def set_object(self):
             pass
@@ -420,11 +485,11 @@ class draw():
                 target (list) : \n
                 obj_num (int, list[int], range) : \n
             """
-            if _base.tool_for._list.is_num_over_range(self.object_list, obj_num):
+            if _base.Tool_For._list.is_num_over_range(self.object_list, obj_num):
                 pass  # error : "obj_num" is over range in self object list
 
             else:
-                _base.tool_for._list.del_obj(self.object_list, obj_num)
+                _base.Tool_For._list.del_obj(self.object_list, obj_num)
 
         def clear_object(self):
             pass
@@ -436,6 +501,32 @@ class draw():
 class augmentation():
     def __call__(self, **option):
         pass
+
+    @staticmethod
+    def _colormap_to_classification(color_map: _numpy.ndarray, label_info: Dict[int, List], size: List[int]):
+        _h, _w = size
+        _label_ids = sorted(label_info.keys())
+
+        _classfication = np_base.get_array_from([_h, _w, len(_label_ids)], True, dtype=np_dtype.np_uint8)
+
+        # color compare
+        for _label_id in _label_ids[:-1]:  # last channel : ignore
+            _color_list = [_info[0] for _info in label_info[_label_id]]
+            _finder = _numpy.image_process.color_finder(color_map, _color_list).astype(np_dtype.np_uint8)
+            _classfication[:, :, _label_id] = cv_base.resize(_finder, size)
+
+        # make ignore
+        _setted = _numpy.np.sum(_classfication, axis=2)
+        _setted = np_base.type_converter(np_base.type_converter(_setted, np_dtype.np_bool), np_dtype.np_uint8)
+        _classfication[:, :, -1] = 1 - _setted
+        return _classfication
+
+    @staticmethod
+    def _classification_to_colormap(classfication: _numpy.ndarray, label_info: Dict[int, List], size: List[int]):
+        _h, _w = size
+        _label_ids = sorted(label_info.keys())
+        _color_list = np_base.get_array_from([label_info[_id][0][0] for _id in _label_ids])
+        return _color_list[classfication]
 
     @staticmethod
     def _make_noise():

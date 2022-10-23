@@ -1,18 +1,21 @@
 from collections import namedtuple
-from typing import Dict, List, Union
+from dataclasses import dataclass, field
+from enum import Enum
+from re import U
+from typing import Dict, List, Tuple, Union, Any
 
 if __package__ == "":
     # if this file in local project
-    import _base
+    from _base import Directory, File, Utils
     import _cv2
-    import _numpy
+    from _numpy import np_base, np_dtype
     import _error as _e
 
 else:
     # if this file in package folder
-    from . import _base
+    from ._base import directory, file, Utils
     from . import _cv2
-    from . import _numpy
+    from ._numpy import np_base, np_dtype
     from . import _error as _e
 
 
@@ -26,227 +29,309 @@ label = namedtuple(
     "label",
     ["id", "train_id", "categoryId", "hasInstances", "ignoreInEval", "color", "name"])
 
-# class CDnet(information_tool, data_tool):
-#     info_dict = {
-#         "original": [  # "id", "train_id", "categoryId", "hasInstances", "ignoreInEval", "color", "name"
-#             label(0x00, 0x00, 0x01, 0x00, 0x00, [0x10, 0x10, 0x10], "Static"),
-#             label(0x01, 0x00, 0x00, 0x00, 0x00, [0x32, 0x32, 0x32], "Hard shadow"),
-#             label(0x02, 0xFF, 0x00, 0x00, 0x01, [0x55, 0x55, 0x55], "Outside region of interest"),
-#             label(0x03, 0x01, 0x00, 0x00, 0x00, [0xAA, 0xAA, 0xAA], "Unknown motion"),
-#             label(0x04, 0x02, 0x01, 0x00, 0x00, [0xFF, 0xFF, 0xFF], "Motion")]
-#     }
-#     category = {
-#         "seg": ["void", "flat", "construction", "object", "nature", "sky", "human", "vehicle"]
-#     }
-#     process_config = {
-#         "original_color_map": {
-#             "input_dir": "{}/{}/input/",
-#             "label_dir": "{}/{}/groundtruth/",
-#             "train_list": [],
-#             "test_list": []
-#         }
-#     }
 
-#     def __init__(self, label_type, data_root, source_style, ignore_ids=None) -> None:
-#         data_tool.__init__(self, data_root, source_style)
-#         information_tool.__init__(self, label_type, ignore_ids)
-
-#     def get_matched_file_name(self, file_name):
-#         _file_name = _base.file._name_from_directory(file_name)
-#         return _file_name.replace(self.input_ext, self.label_ext).replace("in", "gt")
-
-#     def processing(self, pick_data, call_sign):
-#         pass
-
-#     def from_file_process(self):
-#         pass
+# -- DEFINE CONSTNAT -- #
+class Suported_Label(Enum):
+    BDD_100K = "BDD-100k"
 
 
-class process():
+class Learning_Mode(Enum):
+    TRAIN = "train"
+    VALIDATION = "val"
+    TEST = "test"
+
+
+class Label_Style(Enum):
+    CLASSIFICATION = "classification"
+    SEM_SEG = "sem_seg"
+    DETECTION = "detection"
+
+
+class IO_Style(Enum):
+    ANNOTATION = 0
+    IMAGE_FILE = 1
+    ZIP_FILE = 2
+
+
+# -- CUSTON DATA TYPE -- #
+@dataclass
+class Data_Profile():
+    _Label_style: Label_Style
+    _IO_style: IO_Style
+    _Input: List = field(default_factory=list)
+    _Label: List = field(default_factory=list)
+
+
+# -- DEFINE STRUCTURE -- #
+class Label_Structure():
+    @dataclass
+    class Basement():
+        _Identity_num: int
+        _Train_num: int
+        _Cateogry_num: str
+        _Ignore_in_eval: bool
+        _Name: str
+
+    @dataclass
+    class Classification_Label(Basement):
+        _Class_info: str
+
+    @dataclass
+    class Seg_Label(Basement):
+        _Class_info: Tuple[int, int, int]  # BGR
+
+
+# -- DEFINE CONFIG -- #
+@dataclass
+class Augmentation_Config(Utils.Config):
+    def _convert_to_dict(self) -> Dict[str, Any]:
+        return super()._convert_to_dict()
+
+    def _restore_from_dict(self, data: Dict[str, Any]):
+        return super()._restore_from_dict(data)
+
+
+@dataclass
+class Label_Config(Utils.Config):
     """
-    make data list
     """
-    class basement():
-        def __init__(self, data_root_directory: str, data_exts: List[List[str]], is_sequence: List[List[bool]]) -> None:
-            self.data_root = _base.directory._slash_check(data_root_directory)
-            self.data_exts = data_exts
-            self.data_sequence = is_sequence
-            self.data_list = []
+    _Name: Suported_Label
+    _Load_meta_file: str
+    _Load_label_style: List[Label_Style]  # Label style list that get from meta data.
 
-        def get_len(self):
-            return len(self.data_list)
+    _Data_root: str  # Where input and label data exist
+    _Data_size: List[int]  # Get data size from source if that can change
+    _Data_augmentation: Augmentation_Config
 
-        def pick_data(self, item_num) -> List[List]:
-            return self.data_list[item_num]
+    def _convert_to_dict(self):
+        return {
+            "_Name": self._Name.value,
+            "_Load_meta_file": self._Load_meta_file,
+            "_Load_label_style": [__style.value for __style in self._Load_label_style],
+            "_Data_root": self._Data_root,
+            "_Data_size": self._Data_size,
+            "_Data_augmentation": self._Data_augmentation._convert_to_dict()}
 
-        def make_datalist(self, data_paths: List[List[str]]):
-            pass
+    def _restore_from_dict(self, data: Dict[str, Any]):
+        self._Name = Suported_Label(data["_Name"])
+        self._Load_meta_file, = data["_Load_meta_file"]
+        self._Load_label_style = [Label_Style(__style_name) for __style_name in data["_Load_label_style"]]
+        self._Data_root = data["_Data_root"]
+        self._Data_size = data["_Data_size"]
+        self._Data_augmentation = self._Data_augmentation._restore_from_dict(data["_Data_size"])
 
-    class from_directory(basement):
-        """
-        from image file
-        """
-        def __init__(self, data_root_directory: str, data_exts: List[List[str]], is_sequence: List[List[bool]]) -> None:
-            """
-            Args:
-                data_root_directory  :
-                data_ext        :
-                file_structure  :
-            Returns:
-                None
-            """
-            super().__init__(data_root_directory, data_exts, is_sequence)
+    def _root_directory_check(self) -> bool:
+        if Directory._exist_check(self._Data_root):
+            return True
+        else:
+            __default_root = Directory._relative_root() + f"Data{Directory._Divider}"
+            return Directory._exist_check(__default_root)
 
-        def get_list_in(self, directory: str, ext: str, is_sequence: bool) -> List:
-            if is_sequence:
-                file_list = [_base.directory._inside_search(_search_dir, ext=ext) for _search_dir in _base.directory._inside_search(self.data_root + directory)]
+    def _meta_file_exist_check(self) -> bool:
+        if File._exist_check(self._Load_meta_file):
+            return File._name_from_path(self._Load_meta_file)
+        else:
+            return None
+
+
+# -- Mation Function -- #
+class Label_Process():
+    class Basement():
+        _Data_directory: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]]
+
+        # Parameter for Label information
+        _Raw_label: Dict[Label_Style, List[Union[Label_Structure.Classification_Label, Label_Structure.Seg_Label]]]
+        _Activated_label: Dict[int, List]
+        _Class_category: Dict[Label_Style, List[str]]  # each class's category
+
+        # Parameter for Label pre-process
+        _Data_size: List[int]
+        _Data_augmentation: Augmentation_Config
+
+        # initialize
+        def __init__(self, config: Label_Config):
+            self._Lable_name = config._Name
+            self._Root_dir = config._Data_root
+            self._Data_size = config._Data_size
+
+            # Get label data from meta file
+            __meta = config._meta_file_exist_check()
+            if __meta is not None:
+                [__meta_dir, __meta_file] = __meta
             else:
-                file_list = _base.directory._inside_search(self.data_root + directory, ext=ext)
-            return file_list
+                __meta_dir = f"{Directory._devide(__file__)[0]}/data_file/"
+                __meta_file = f"{self._Lable_name.value}.json"
+            __meta_data: Dict[str, Label_Structure] = File._json(file_dir=__meta_dir, file_name=__meta_file)
 
-        def make_datalist(self, data_paths: List[List[str]]):
-            # make data list
-            # data_paths -> [input -> [data path 0, data path 1, data path 2 ...], label -> [data path 0, data path 1, data path 2 ...]]
-            # data_exts -> [input -> [data ext 0, data ext 1, data ext 2 ...], label -> [data ext 0, data ext 1, data ext 2 ...]]
+            # Make raw label data
+            for _style in config._Load_label_style:
+                if _style == Label_Style.CLASSIFICATION:
+                    _label_list: List[Label_Structure.Classification_Label] = [Label_Structure.Classification_Label(**data) for data in __meta_data[_style.value]]
 
-            # outer => pick input or label parameters
-            # inter => make data list, that exist in file path. used function zip(), this data re-group about each data 0 channel
-            #          ([datas in path 0, datas in path 1, datas in path 2, ...]) --zip()--> ([data 0 in each path, data 1 in each path, data 2 in each path, ...])
+                elif _style == Label_Style.SEM_SEG:
+                    _label_list: List[Label_Structure.Seg_Label] = [Label_Structure.Seg_Label(**data) for data in __meta_data[_style.value]]
 
-            data_list = []
-            for _paths, _exts, _squences in zip(data_paths, self.data_exts, self.data_sequence):
-                temp_holder = []
-                for _path, _ext, _sq in zip(_paths, _exts, _squences):
-                    temp_holder.append(self.get_list_in(_path, _ext, _sq))
-                data_list.append(zip(*temp_holder))
+                self._Raw_label[_style] = _label_list
 
-            self.data_list = list(zip(*data_list))
+            # Conver to Raw to Active
+            self.make_label_info(_style)
 
-    class from_annotation_file(basement):
-        """
-        from image file
-        """
-        pass
+        # Freeze function
+        def make_label_info(self, style: Label_Style):
+            for _label in self._Raw_label[style]:
+                _info = [_label._Class_info, _label._Name]
+                if _label._Train_num in self._Activated_label.keys():
+                    self._Activated_label[_label._Train_num].append(_info)
+                else:
+                    self._Activated_label[_label._Train_num] = [_info, ]
 
+        def set_learning_mode(self, mode: Learning_Mode):
+            self._Active_mode = mode
 
-class style():
-    class basement():
-        label_ = {
-            "directory": {
-            },
-            "list": {  # "id", "train_id", "categoryId", "hasInstances", "ignoreInEval", "color", "name"
-            },
-            "category": {
-            },
+        # Un-Freeze function
+        def get_data_profile(self, label_style: Label_Style, io_style: IO_Style) -> Data_Profile:
+            return Data_Profile(_Label_style=label_style, _IO_style=io_style, _Input=[], _Label=[])  # Make data profile holder
+
+        def work(self, data: Data_Profile, index: int):
+            ...
+
+        def label_data_convert(self, label, from_style, to_style):
+            ...
+
+    class Imagenet_1k(Basement):
+        Directory: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]] = {
+            Label_Style.CLASSIFICATION: {
+                IO_Style.IMAGE_FILE: "ILSVRC/2012/{}/{}/",
+                IO_Style.ZIP_FILE: "ILSVRC/2012/",
+                IO_Style.ANNOTATION: "ILSVRC/2012/"}
+        }
+        Annotation: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]] = {
+            Label_Style.CLASSIFICATION: {
+                IO_Style.IMAGE_FILE: None,
+                IO_Style.ZIP_FILE: "{}_map_for_zip.txt",
+                IO_Style.ANNOTATION: "{}_map_for_annotation.json"}
         }
 
-        def __init__(self, label_style, file_style) -> None:
-            self.label_style = label_style
-            self.file_style = file_style
+        def __init__(self, import_style: List[Label_Style], data_size: List[int], root: str = None) -> None:
+            self._Lable_name = "imagenet_1k"
+            super().__init__(import_style, data_size, root)
 
-        def get_data_directory(self, learning_style: str):
-            pass
+        def get_data_profile(self, IO_label_style: Label_Style, IO_file_style: IO_Style) -> Data_Profile:
+            data_profile = super().get_data_profile(IO_label_style, IO_file_style)
 
-        def make_data(self, data: process.basement, index: List, data_size):
-            pass
+            if data_profile._IO_style == IO_Style.IMAGE_FILE:
+                _label_list = self._Raw_label[IO_label_style]
+                _class_info = [[_label.Class_info, _label._Train_num] for _label in _label_list]
 
-    class BDD_100k(basement):
-        label_: Dict[str, Union[Dict, str, label]] = {
-            "directory": {
-                "seg": {
-                    "color_map": {
-                        "input_dir": "images/10k/{}/",  # data_type
-                        "label_dir": "labels/sem_seg/colormaps/{}/"}
-                },
-                "100k": {
-                    "color_map": {
-                        "input_dir": "images/100k/{}/"}
-                }
-            },
-            "list": {   # "id", "train_id", "categoryId", "hasInstances", "ignoreInEval", "color", "name"
-                "seg": [
-                    label(0x00, 0xFF, 0x00, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0x00, 0x00]), "unlabeled"),
-                    label(0x01, 0xFF, 0x00, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0x4A, 0x6F]), "dynamic"),
-                    label(0x02, 0xFF, 0x00, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0x00, 0x00]), "ego vehicle"),
-                    label(0x03, 0xFF, 0x00, 0x00, 0x01, _numpy.np_base.get_array_from([0x51, 0x00, 0x51]), "ground"),
-                    label(0x04, 0xFF, 0x00, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0x00, 0x00]), "static"),
-                    label(0x05, 0xFF, 0x01, 0x00, 0x01, _numpy.np_base.get_array_from([0xA0, 0xAA, 0xFA]), "parking"),
-                    label(0x06, 0xFF, 0x01, 0x00, 0x01, _numpy.np_base.get_array_from([0x8C, 0x96, 0xE6]), "rail track"),
-                    label(0x07, 0x00, 0x01, 0x00, 0x00, _numpy.np_base.get_array_from([0x80, 0x40, 0x80]), "road"),
-                    label(0x08, 0x01, 0x01, 0x00, 0x00, _numpy.np_base.get_array_from([0xE8, 0x23, 0xF4]), "sidewalk"),
-                    label(0x09, 0xFF, 0x02, 0x00, 0x01, _numpy.np_base.get_array_from([0x64, 0x64, 0x96]), "bridge"),
-                    label(0x0A, 0x02, 0x02, 0x00, 0x00, _numpy.np_base.get_array_from([0x46, 0x46, 0x46]), "building"),
-                    label(0x0B, 0x04, 0x02, 0x00, 0x00, _numpy.np_base.get_array_from([0x99, 0x99, 0xBE]), "fence"),
-                    label(0x0C, 0xFF, 0x02, 0x00, 0x01, _numpy.np_base.get_array_from([0xB4, 0x64, 0xB4]), "garage"),
-                    label(0x0D, 0xFF, 0x02, 0x00, 0x01, _numpy.np_base.get_array_from([0xB4, 0xA5, 0xB4]), "guard rail"),
-                    label(0x0E, 0xFF, 0x02, 0x00, 0x01, _numpy.np_base.get_array_from([0x5A, 0x78, 0x96]), "tunnel"),
-                    label(0x0F, 0x03, 0x02, 0x00, 0x00, _numpy.np_base.get_array_from([0x9C, 0x66, 0x66]), "wall"),
-                    label(0x10, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0x64, 0xAA, 0xFA]), "banner"),
-                    label(0x11, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0xFA, 0xDC, 0xDC]), "billboard"),
-                    label(0x12, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0xA5, 0xFF]), "lane divider"),
-                    label(0x13, 0xFF, 0x03, 0x00, 0x00, _numpy.np_base.get_array_from([0x3C, 0x14, 0xDC]), "parking sign"),
-                    label(0x14, 0x05, 0x03, 0x00, 0x00, _numpy.np_base.get_array_from([0x99, 0x99, 0x99]), "pole"),
-                    label(0x15, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0x99, 0x99, 0x99]), "polegroup"),
-                    label(0x16, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0x64, 0xDC, 0xDC]), "street light"),
-                    label(0x17, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0x00, 0x46, 0xFF]), "traffic cone"),
-                    label(0x18, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0xDC, 0xDC, 0xDC]), "traffic device"),
-                    label(0x19, 0x06, 0x03, 0x00, 0x00, _numpy.np_base.get_array_from([0x1E, 0xAA, 0xFA]), "traffic light"),
-                    label(0x1A, 0x07, 0x03, 0x00, 0x00, _numpy.np_base.get_array_from([0x00, 0xDC, 0xDC]), "traffic sign"),
-                    label(0x1B, 0xFF, 0x03, 0x00, 0x01, _numpy.np_base.get_array_from([0xFA, 0xAA, 0xFA]), "traffic sign frame"),
-                    label(0x1C, 0x09, 0x04, 0x00, 0x00, _numpy.np_base.get_array_from([0x98, 0xFB, 0x98]), "terrain"),
-                    label(0x1D, 0x08, 0x04, 0x00, 0x00, _numpy.np_base.get_array_from([0x23, 0x8E, 0x6B]), "vegetation"),
-                    label(0x1E, 0x0A, 0x05, 0x00, 0x00, _numpy.np_base.get_array_from([0xB4, 0x82, 0x46]), "sky"),
-                    label(0x1F, 0x0B, 0x06, 0x01, 0x00, _numpy.np_base.get_array_from([0x3C, 0x14, 0xDC]), "person"),
-                    label(0x20, 0x0C, 0x06, 0x01, 0x00, _numpy.np_base.get_array_from([0x00, 0x00, 0xFF]), "rider"),
-                    label(0x21, 0x12, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0x20, 0x0B, 0x77]), "bicycle"),
-                    label(0x22, 0x0F, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0x64, 0x3C, 0x00]), "bus"),
-                    label(0x23, 0x0D, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0x8E, 0x00, 0x00]), "car"),
-                    label(0x24, 0xFF, 0x07, 0x01, 0x01, _numpy.np_base.get_array_from([0x5A, 0x00, 0x00]), "caravan"),
-                    label(0x25, 0x11, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0xE6, 0x00, 0x00]), "motorcycle"),
-                    label(0x26, 0xFF, 0x07, 0x01, 0x01, _numpy.np_base.get_array_from([0x6E, 0x00, 0x00]), "trailer"),
-                    label(0x27, 0x10, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0x64, 0x50, 0x00]), "train"),
-                    label(0x28, 0x0E, 0x07, 0x01, 0x00, _numpy.np_base.get_array_from([0x46, 0x00, 0x00]), "truck")]
-            },
-            "category": {
-                "seg": ["void", "flat", "construction", "object", "nature", "sky", "human", "vehicle"]
-            }
-        }
+                for _name, train_id in _class_info:
+                    _file_list = Directory._inside_search(
+                        self._Root_dir + self.Directory[IO_label_style][IO_file_style].format(self.learning_mode, _name))
+                    data_profile._Input += _file_list
+                    data_profile._Label += [train_id for _ in range(len(_file_list))]
 
-        def __init__(self, label_style, file_style) -> None:
-            super().__init__(label_style, file_style)
+            elif data_profile._IO_style == IO_Style.ANNOTATION:
+                _annotation = File._json(
+                    self._Root_dir + self.Directory[IO_label_style][IO_file_style],
+                    self.Annotation[IO_label_style][IO_file_style].format(self.learning_mode))
+                data_profile._Input += _annotation["input"]
+                data_profile._Label += _annotation["label"]
 
-        def get_data_directory(self, learning_style: str):
-            pass
+            return data_profile
 
-        def make_data(self, data: process.basement, index, data_size):
-            pass
+        def work(self, data: Data_Profile, index):
+            _label_list = self._Raw_label[data._Label_style]
+
+            if data._IO_style == IO_Style.IMAGE_FILE:
+                picked_image = _cv2.file.image_read(data._Input[index])
+                picked_image = _cv2.cv_base.resize(picked_image, [224, 224])
+                picked_label = np_base.get_array_from(len(_label_list), True, dtype=np_dtype.np_float32)
+
+            return [picked_image, picked_label]
+
+    class Imagenet_22k(Basement):
+        ...
+
+    class BDD_100k(Basement):
+        _Class_category: Dict[Label_Style, List[str]] = {Label_Style.SEM_SEG: ["void", "flat", "construction", "object", "nature", "sky", "human", "vehicle"]}
+
+        _Directory: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]] = {
+            Label_Style.SEM_SEG: {
+                IO_Style.IMAGE_FILE: "bdd-100k/{}/{}/",
+                IO_Style.ZIP_FILE: "",
+                IO_Style.ANNOTATION: ""}}
+
+        def get_data_profile(self, label_style: Label_Style, io_style: IO_Style) -> Data_Profile:
+            data_profile = super().get_data_profile(label_style, io_style)
+
+            if data_profile._Label_style == Label_Style.SEM_SEG:
+                if data_profile._IO_style == IO_Style.IMAGE_FILE:
+                    __input_dir = self._Directory[label_style][io_style].format("images/10k", self._Active_mode)
+                    data_profile._Input += sorted(Directory._inside_search(self._Root_dir + __input_dir))
+
+                    __label_dir = self._Directory[label_style][io_style].format("labels/sem_seg/colormaps", self._Active_mode)
+                    data_profile._Label += sorted(Directory._inside_search(self._Root_dir + __label_dir))
+
+                elif data_profile._IO_style == IO_Style.ANNOTATION:
+                    ...
+
+            return data_profile
+
+        def work(self, data: Data_Profile, index: int):
+            if data._Label_style == Label_Style.SEM_SEG:
+                # Get data from each data source
+                if data._IO_style == IO_Style.IMAGE_FILE:
+                    picked_input = _cv2.file.image_read(data._Input[index])
+                    picked_label = _cv2.file.image_read(data._Label[index])
+
+                elif data._IO_style == IO_Style.ANNOTATION:
+                    ...
+
+                # Data pre-process
+                # In later fix it -> using config augmentation
+                picked_input = _cv2.cv_base.resize(picked_input, self._Data_size)
+                picked_input = np_base.type_converter(picked_input, np_dtype.np_float32)
+
+                picked_label = _cv2.augmentation._colormap_to_classification(picked_label, self._Activated_label, self._Data_size)
+                picked_label = np_base.type_converter(picked_label, np_dtype.np_float32)
+
+                return {"input": picked_input, "label": picked_label, "info": index}
+
+        def label_data_convert(self, label, from_style, to_style):
+            return _cv2.augmentation._classification_to_colormap(label, self._Activated_label, self._Data_size)
+
+    class PASCAL():
+        ...
 
     class CDnet():
-        label_ = {
-            "directory": {
-                "seg": {
-                }
-            },
-            "list": {   # "id", "train_id", "categoryId", "hasInstances", "ignoreInEval", "color", "name"
-                "seg": [
-                    label(0x00, 0x00, 0x01, 0x00, 0x00, [0x10, 0x10, 0x10], "Static"),
-                    label(0x01, 0x00, 0x00, 0x00, 0x00, [0x32, 0x32, 0x32], "Hard shadow"),
-                    label(0x02, 0xFF, 0x00, 0x00, 0x01, [0x55, 0x55, 0x55], "Outside region of interest"),
-                    label(0x03, 0x01, 0x00, 0x00, 0x00, [0xAA, 0xAA, 0xAA], "Unknown motion"),
-                    label(0x04, 0x02, 0x01, 0x00, 0x00, [0xFF, 0xFF, 0xFF], "Motion")]
-            },
-            "category": {
-                "seg": ["void", "flat", "construction", "object", "nature", "sky", "human", "vehicle"]
-            }
+        Label_category: Dict[Label_Style, List[str]] = {Label_Style.SEM_SEG: ["void", "flat", "construction", "object", "nature", "sky", "human", "vehicle"]}
+
+        Directory: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]] = {
+            Label_Style.SEM_SEG: {
+                IO_Style.IMAGE_FILE: "",
+                IO_Style.ZIP_FILE: "",
+                IO_Style.ANNOTATION: ""}
+        }
+        Annotation: Dict[Label_Style, Dict[IO_Style, Union[List[str], str]]] = {
+            Label_Style.SEM_SEG: {
+                IO_Style.ZIP_FILE: "",
+                IO_Style.ANNOTATION: ""}
         }
 
-        def __init__(self) -> None:
-            pass
+        def __init__(self, import_style: List[Label_Style], data_size: List[int]) -> None:
+            self.Lable_name = "CDnet"
+            super().__init__(import_style, data_size)
+
+        def get_data_profile(self, holder: Data_Profile) -> Data_Profile:
+            ...
+
+        def work(self, data, index):
+            ...
 
     class COCO():
         def __init__(self) -> None:
             pass
 
-    class Tag():
-        def __init__(self) -> None:
-            pass
+    @staticmethod
+    def _build(config: Label_Config):
+        if config._Name == Suported_Label.BDD_100K:
+            return Label_Process.BDD_100k(config)
