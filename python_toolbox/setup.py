@@ -12,7 +12,7 @@ package_opt = {"python_ex": ["data_file/*.json"]}
 
 setup(
     name="python_ex",
-    version="0.0.13",
+    version="0.0.14",
     description="Custom base code module for python",
     url="https://github.com/SEOULTECH-AIS-gyounghun6612/AIS_python_ex.git",
     author="Choi_keonghun & Jun_eins",
