@@ -1,19 +1,17 @@
-from typing import List, Dict, Union, Optional
+from typing import Dict, Union, Optional
 
 
 if __package__ == "":
     from _base import Directory, File, JSON_WRITEABLE
-    from _numpy import Array_Process, Np_Dtype, ndarray
 else:
     from ._base import Directory, File, JSON_WRITEABLE
-    from ._numpy import Array_Process, Np_Dtype, ndarray
 
 
 # -- DEFINE CONSTNAT -- #
 
 
 # -- Mation Function -- #
-class Log():
+class Tracker():
     _Annotation: Dict[str, JSON_WRITEABLE] = {}
     _Data: Dict[str, JSON_WRITEABLE] = {}
 
@@ -120,7 +118,3 @@ class Log():
             "data": self._Data}
 
         File._json(file_dir, file_name, is_save=True, data_dict=_save_pakage)
-
-
-class ploter():
-    ...
