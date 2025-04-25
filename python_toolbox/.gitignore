@@ -1,13 +1,12 @@
 # ignore option
 # data file and directory
-data/
 *.png
 *.jpg
 *.npy
 
 # tmeporary or test file and directory
-temp.*
-test.*
+temp*.*
+test*.*
 test*/
 
 # build file and directory
