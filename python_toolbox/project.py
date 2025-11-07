@@ -66,6 +66,15 @@ class Config():
             """
             return asdict(self)
 
+        def Get_args(self):
+            """ ### 객체 정보에서 설정 데이터를 생성
+
+            ------------------------------------------------------------------
+            ### Returns
+            - dict[str, Any]: 함수의 params
+            """
+            return self.Config_to_dict()
+
         def Write_to(
             self, name: str, save_dir: str, encoding_type: str = "UTF-8"
         ):
@@ -81,12 +90,10 @@ class Config():
                 Path(save_dir) / name, self.Config_to_dict(), encoding_type
             )
 
-    cfg_class = TypeVar("cfg_class", bound=Basement)
-
     @staticmethod
     def Read_from_file(
-        cfg_obj: type[cfg_class], file_path: Path, encoding_type: str = "UTF-8"
-    ) -> cfg_class:
+        cfg_obj: type[Config_T], file_path: Path, encoding_type: str = "UTF-8"
+    ) -> Config_T:
         """ ### 파일에서 설정 정보를 로드하여 객체로 반환
 
         json 또는 yaml 포맷을 지원함
@@ -98,7 +105,7 @@ class Config():
         - encoding_type: 파일 인코딩 (기본값: UTF-8)
 
         ### Returns
-        - cfg_class: 설정 객체 인스턴스
+        - Config_T: 설정 객체 인스턴스
 
         ### Raises
         - ValueError: 지원하지 않는 파일 형식이거나 파일 읽기 실패 시
@@ -120,15 +127,15 @@ class Config():
             except TypeError as e:
                 raise ValueError(
                     f"Failed to instantiate config from {file_path}: {e}"
-                )
+                ) from e
 
         raise ValueError(f"Failed to read or parse config file: {file_path}")
 
     @staticmethod
     def Read_with_arg_parser(
-        config_template: type[Config.cfg_class],
+        config_template: type[Config_T],
         parser: argparse.ArgumentParser | None = None
-    ) -> tuple[bool, Config.cfg_class]:
+    ) -> tuple[bool, Config_T]:
         """ ### argparse 파서를 통해 설정 정보를 구성 (미구현)
 
         향후 커맨드라인 기반 설정 파싱을 위한 인터페이스
@@ -141,7 +148,10 @@ class Config():
         raise NotImplementedError("this function has problem")
 
 
-class Project_Template(Generic[Config.cfg_class]):
+Config_T = TypeVar("Config_T", bound=Config.Basement)
+
+
+class Project_Template(Generic[Config_T]):
     """ ### 프로젝트 구조를 정의하는 템플릿 클래스
 
     프로젝트명, 설정값, 결과 저장 경로 등을 관리
@@ -152,7 +162,7 @@ class Project_Template(Generic[Config.cfg_class]):
     - Get_result_path: 결과 경로 반환 메서드 (미구현)
     """
     def __init__(
-        self, name: str, config: Config.cfg_class
+        self, name: str, config: Config_T
     ):
         """ ### 프로젝트 템플릿 초기화
 
@@ -173,7 +183,7 @@ class Project_Template(Generic[Config.cfg_class]):
         self.project_name = name
         self.result_path = self.Get_result_path(config)
 
-    def Get_result_path(self, config: Config.cfg_class) -> Path:
+    def Get_result_path(self, config: Config_T) -> Path:
         """ ### 결과 저장 경로를 반환하는 함수
 
         ------------------------------------------------------------------

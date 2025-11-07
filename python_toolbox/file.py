@@ -130,7 +130,7 @@ class Process():
         @classmethod
         @abstractmethod
         def Read_from(
-            cls, file: Path, enc: str = "UTF-8", **kwarg
+            cls, *args, file: Path, enc: str = "UTF-8", **kwarg
         ) -> tuple[bool, Any]:
             """ ### 파일로부터 데이터를 읽어오는 인터페이스 (미구현)
 
@@ -151,7 +151,7 @@ class Process():
         @classmethod
         @abstractmethod
         def Write_to(
-            cls, file: Path, data: Any, enc: str = "UTF-8", **kwarg
+            cls, *args, file: Path, data: Any, enc: str = "UTF-8", **kwarg
         ) -> bool:
             """ ### 데이터를 파일로 저장하는 인터페이스 (미구현)
 
@@ -347,7 +347,7 @@ class Process():
             _, _path = Utils.Suffix_check(file, ".yaml", True)
 
             with _path.open(mode="w", encoding=enc) as _f:
-                yaml.dump(data, _f, indent=indent)
+                yaml.dump(data, _f, indent=indent, sort_keys=False)
             return True
 
 
