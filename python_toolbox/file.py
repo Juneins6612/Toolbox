@@ -183,7 +183,7 @@ class Process():
         def Read_from(
             cls, file: Path,
             enc: str = "UTF-8", start: int = 0, delim: str = "\n"
-        ) -> tuple[bool, list]:
+        ) -> tuple[bool, list[str]]:
             """ ### 텍스트 파일을 읽어 지정된 구분자 기준으로 나눈 리스트 반환
 
             ------------------------------------------------------------------
@@ -383,7 +383,7 @@ class Utils():
         return False, path.with_suffix(_ext[0]) if is_fix else path
 
     @staticmethod
-    def Read_from(file: Path, enc: str = "UTF-8", **kwarg):
+    def Read_from(file: Path, enc: str = "UTF-8", **kwarg) -> tuple[bool, Any]:
         """ ### 파일 확장자에 따라 알맞은 읽기 메서드 호출
 
         확장자에 따라 Process 모듈 내 적절한 클래스를 찾아 읽기 수행
@@ -405,7 +405,8 @@ class Utils():
             _name = _suffix[1:].capitalize()
 
             if hasattr(Process, _name):
-                return getattr(Process, _name).Read_from(file, enc, **kwarg)
+                _method: Process.File_Process = getattr(Process, _name)
+                return _method.Read_from(file, enc, **kwarg)
 
             raise ValueError(f"File extension '{_suffix}' is not supported")
         raise ValueError(f"!!! This path {file} is not FILE !!!")

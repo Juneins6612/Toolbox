@@ -1,21 +1,37 @@
-# ignore option
-# data file and directory
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# C extensions
+*.so
+
+# Distribution / packaging
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# VS Code
+.vscode/
+
+# Data and Logs
 *.png
 *.jpg
 *.npy
-
-# tmeporary or test file and directory
-temp*.*
-test*.*
+temp*/
 test*/
-
-# build file and directory
-dist/
-build/
-
-# vscode option file and directory
-.vscode/
-
-# etc
-*.spec
-*.pyc
