@@ -6,7 +6,7 @@
 
 ---------------------------------------------------------------------------
 ### Requirement
-    - Python >= 3.10
+    - Python >= 3.8
     - numpy
     - scipy (Rotation 모듈 사용 시)
     - dateutil (relativedelta)
@@ -14,7 +14,7 @@
 ### Structure
     - String
         - 문자열 포맷팅, 길이 정렬, 진행바 등 처리 유틸리티 클래스
-        - 하위: String_Enum (StrEnum 기반 enum 확장)
+        - 하위: String_Enum (str, Enum 기반 enum 확장)
     - Operating_System
         - 현재 운영체제 확인 및 열거형 정의
     - Server
@@ -25,8 +25,8 @@
 """
 
 from __future__ import annotations
-from enum import StrEnum, auto
-from typing import (Tuple, Literal, TypeVar)
+from enum import Enum, auto
+from typing import (Tuple, Literal, TypeVar, Union)
 
 from dataclasses import dataclass
 
@@ -42,7 +42,7 @@ from dateutil.relativedelta import relativedelta
 
 # -- DEFINE CONSTNAT -- #
 # Data type for hint
-NUMBER = TypeVar("NUMBER", bound=int | float)
+NUMBER = TypeVar("NUMBER", bound=Union[int, float])
 
 # System Constant
 PYTHON_VERSION = sys.version_info
@@ -153,13 +153,20 @@ class String():
         if iteration == total:
             print()
 
-    class String_Enum(StrEnum):
+    class String_Enum(str, Enum):
         """ ### 문자열로 출력되는 열거형 클래스
 
         ------------------------------------------------------------------
         """
+        @staticmethod
+        def _generate_next_value_(name, start, count, last_values):
+            return name.lower()
+
         def __repr__(self) -> str:
             return self.name.lower()
+
+        def __str__(self) -> str:
+            return str(self.value)
 
 
 class Operating_System():

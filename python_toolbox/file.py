@@ -7,7 +7,7 @@
 
 ---------------------------------------------------------------------------
 ### Requirement
-    - Python >= 3.10
+    - Python >= 3.8
     - json, yaml
     - pathlib, shutil
     - typing, dataclasses
@@ -26,6 +26,7 @@
         - Write_to: 데이터 유형 기반 저장 분기
         - Make_the_file_group: 이미지 파일을 그룹 단위로 복사 정리
 """
+from __future__ import annotations
 from abc import ABC, abstractmethod
 from functools import wraps
 from typing import TypeVar, Callable, cast, Any
