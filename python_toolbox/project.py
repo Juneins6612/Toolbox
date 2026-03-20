@@ -14,7 +14,14 @@ from __future__ import annotations
 import time
 import uuid
 from pathlib import Path
-from typing import Any, TypeVar, Callable, Literal, Generic
+from typing import (
+    Any, TypeVar, ClassVar, Callable, Literal, Generic,
+    get_origin, get_args, cast
+)
+
+import inspect
+import collections.abc
+
 from dataclasses import dataclass, fields
 import argparse
 
@@ -28,80 +35,123 @@ from python_toolbox.file import Utils as File_Utils
 class Base_Config:
     """프로젝트 설정값을 담는 베이스 데이터 클래스
 
-    field 메타데이터를 활용하여 직렬화(Serialization) 및 인자(Argument) 변환을 제어합니다.
     중첩된 Base_Config 객체에 대한 재귀적 처리를 지원합니다.
     """
 
-    def Serialize(self) -> dict[str, Any]:
-        """설정 객체를 딕셔너리 형태로 직렬화합니다.
+    # 행위 기반 이진 규칙 집합
+    __exclude_serialize__: ClassVar[set[str]] = set()
+    __exclude_args__: ClassVar[set[str]] = set()
+    __unpack_args__: ClassVar[set[str]] = set()
+    
+    # 1:1 매핑 기반 커스텀 제어 딕셔너리
+    __custom_keys__: ClassVar[dict[str, str]] = {}
+    __custom_serializers__: ClassVar[dict[str, Callable[[Any], Any]]] = {}
+    __custom_arg_parsers__: ClassVar[dict[str, Callable[[Any], Any]]] = {}
 
-        재귀적 탐색을 통해 중첩된 Base_Config 인스턴스 및 리스트 내부의 객체까지
-        완벽하게 딕셔너리로 변환합니다.
+    def __init_subclass__(cls, **kwargs: Any) -> None:
+        """MRO 기반 부모 클래스 규칙 누적 병합."""
+        super().__init_subclass__(**kwargs)
+        
+        _merged_ex_ser = set()
+        _merged_ex_arg = set()
+        _merged_up_arg = set()
+        _merged_cus_key = {}
+        _merged_cus_ser = {}
+        _merged_cus_arg = {}
+
+        # 부모 규칙 누적 (Set 합집합 및 Dict 업데이트)
+        for _base in reversed(cls.__mro__):
+            _merged_ex_ser |= getattr(_base, "__exclude_serialize__", set())
+            _merged_ex_arg |= getattr(_base, "__exclude_args__", set())
+            _merged_up_arg |= getattr(_base, "__unpack_args__", set())
+            _merged_cus_key.update(getattr(_base, "__custom_keys__", {}))
+            _merged_cus_ser.update(getattr(_base, "__custom_serializers__", {}))
+            _merged_cus_arg.update(getattr(_base, "__custom_arg_parsers__", {}))
+        
+        # 병합 완료된 규칙 재할당
+        cls.__exclude_serialize__ = _merged_ex_ser
+        cls.__exclude_args__ = _merged_ex_arg
+        cls.__unpack_args__ = _merged_up_arg
+        cls.__custom_keys__ = _merged_cus_key
+        cls.__custom_serializers__ = _merged_cus_ser
+        cls.__custom_arg_parsers__ = _merged_cus_arg
+
+    def Serialize(self) -> dict[str, Any]:
+        """커스텀 콜백 및 예외 규칙이 적용된 재귀적 직렬화 수행.
 
         Returns:
-            dict[str, Any]: 직렬화된 설정 데이터.
+            dict[str, Any]: 직렬화된 데이터.
         """
         _res = {}
-        # DFS 기반 재귀적 직렬화 처리
+        # 필드 순회
         for f in fields(self):
-            if not f.metadata.get("serialize", True):
+            # 직렬화 제외 필터링
+            if f.name in self.__class__.__exclude_serialize__:
                 continue
 
             _value = getattr(self, f.name)
-            _serializer: Callable | None = f.metadata.get("serializer")
-
-            # Custom 직렬화 함수 우선 적용
+            # 커스텀 키 매핑
+            _key = self.__class__.__custom_keys__.get(f.name, f.name)
+            
+            # 커스텀 직렬화 함수 확인 및 적용
+            _serializer = self.__class__.__custom_serializers__.get(f.name)
             if _serializer is not None:
-                _k, _v = _serializer(_value)
-                _res[_k] = _v
+                _res[_key] = _serializer(_value)
                 continue
 
-            if isinstance(_value, Base_Config):
-                _res[f.name] = _value.Serialize()
-            elif isinstance(_value, list):
-                _res[f.name] = [
-                    item.Serialize() if isinstance(item, Base_Config) else item 
-                    for item in _value
-                ]
-            else:
-                _res[f.name] = _value
-
+            # 기본 다차원 재귀적 직렬화 호출
+            _res[_key] = self._serialize_value(_value)
+            
         return _res
 
-    def Get_args(self) -> dict[str, Any]:
-        """설정 객체로부터 실행 인자(Arguments) 딕셔너리를 추출합니다.
+    def _serialize_value(self, value: Any) -> Any:
+        """단일 값 또는 컨테이너에 대한 재귀적 직렬화 처리."""
+        # Base_Config 처리
+        if isinstance(value, Base_Config):
+            return value.Serialize()
+        # 시퀀스 컬렉션 처리
+        if isinstance(value, (list, tuple, set)):
+            return type(value)(self._serialize_value(item) for item in value)
+        # 딕셔너리 처리
+        if isinstance(value, dict):
+            return {k: self._serialize_value(v) for k, v in value.items()}
+        # 원시 타입 반환
+        return value
 
-        메타데이터의 'arg' 속성에 따라 언패킹(Unpacking) 또는 콜백 기반의
-        동적 인자 생성을 지원합니다.
+    def Get_args(self) -> dict[str, Any]:
+        """커스텀 콜백 및 규칙 집합 기반 실행 인자 딕셔너리 추출.
 
         Returns:
             dict[str, Any]: 추출 및 변환된 인자 딕셔너리.
-        
-        Raises:
-            TypeError: 'unpacking' 모드에서 대상 필드가 dict 타입이 아닐 경우 발생.
         """
         _args = {}
+        # 필드 순회
         for f in fields(self):
-            _arg_meta = f.metadata.get("arg", True)
-            if not _arg_meta:
+            # 인자 제외 필터링
+            if f.name in self.__class__.__exclude_args__:
                 continue
 
             _value = getattr(self, f.name)
 
-            # 중첩 객체의 인자를 현재 레벨로 평탄화(Flattening)
+            # 중첩 설정 객체 완벽 평탄화
             if isinstance(_value, Base_Config):
-                _args[f.name] = _value.Get_args()
+                _args.update(_value.Get_args())
                 continue
 
-            if _arg_meta == "unpacking":
-                if not isinstance(_value, dict):
-                    raise TypeError(f"[ERROR] '{f.name}' 필드는 unpacking을 위해 dict 타입이어야 합니다.")
-                _args.update(_value)
-            elif callable(_arg_meta):
-                _args[f.name] = _arg_meta(_value)
-            else:
-                _args[f.name] = _value
+            # 커스텀 파싱 함수 적용
+            _parser = self.__class__.__custom_arg_parsers__.get(f.name)
+            if _parser is not None:
+                _args[f.name] = _parser(_value)
+                continue
 
+            # 언패킹 처리
+            if f.name in self.__class__.__unpack_args__:
+                if isinstance(_value, dict):
+                    _args.update(_value)
+                continue
+                
+            _args[f.name] = _value
+            
         return _args
 
     def Write_to(
@@ -114,7 +164,8 @@ class Base_Config:
             save_dir (str | Path): 파일이 저장될 디렉토리 경로.
             encoding_type (str, optional): 파일 인코딩 형식. Defaults to "UTF-8".
         """
-        File_Utils.Write_to(Path(save_dir) / name, self.Serialize(), encoding_type)
+        File_Utils.Write_to(
+            Path(save_dir) / name, self.Serialize(), encoding_type)
 
 
 C_Type = TypeVar("C_Type", bound=Base_Config)
@@ -156,88 +207,89 @@ def Read_from_file(
     return Build_from_args(cfg_obj, data)
 
 
-def Field_metadata(
-    serialize: bool = True,
-    arg_mode: Literal["unpacking"] | bool | Callable[[Any], Any] = True,
-    serializer: Callable[[Any], tuple[str, Any]] | None = None,
-) -> dict[str, Any]:
-    """dataclass 필드에 주입할 메타데이터 딕셔너리를 안전하게 생성합니다.
-
-    Args:
-        serialize (bool, optional): 직렬화 포함 여부. Defaults to True.
-        arg_mode (Literal["unpacking"] | bool | Callable, optional): 인자 추출 방식. Defaults to True.
-        serializer (Callable, optional): 커스텀 직렬화 함수. Defaults to None.
-
-    Returns:
-        dict[str, Any]: 구성된 메타데이터.
-    """
-    _meta: dict[str, Any] = {"serialize": serialize, "arg": arg_mode}
-    if serializer is not None:
-        _meta["serializer"] = serializer
-    return _meta
-
-
 # =============================================================================
 # 2. Registry Module
 # =============================================================================
 
 T = TypeVar("T")
+C = TypeVar('C')
 
 class Registry(Generic[T]):
-    """타입 안전성을 보장하는 모듈 레지스트리 클래스
+    """타입 및 시그니처 안전성을 보장하는 하이브리드 모듈 레지스트리."""
 
-    등록되는 모든 클래스가 지정된 base_class의 하위 클래스인지 컴파일/임포트 타임에 검증합니다.
-
-    Attributes:
-        name (str): 레지스트리의 이름 (로깅 및 디버깅 용도).
-        base_class (type[T]): 등록 허용 기준이 되는 최상위 부모 클래스.
-    """
-
-    def __init__(self, name: str, base_class: type[T]):
+    def __init__(self, name: str, target_type: Any) -> None:
         self.name = name
-        self.base_class = base_class
-        self._module_dict: dict[str, type[T]] = {}
+        self.target_type = target_type
+        self._module_dict: dict[str, T] = {}
 
-    def Get(self, key: str) -> type[T]:
-        """등록된 모듈 클래스를 반환합니다.
+        # 1. 타겟 도메인 식별 (클래스 vs Callable)
+        self._is_callable_target = (
+            get_origin(self.target_type) is collections.abc.Callable)
+        self._expected_param_count = -1
 
-        Args:
-            key (str): 등록된 모듈의 식별자(이름).
+        # 2. Callable 시그니처 파라미터 개수 캐싱
+        if self._is_callable_target:
+            _args = get_args(self.target_type)
+            if _args and _args[0] is not ...:
+                self._expected_param_count = len(_args[0])
+        elif not isinstance(self.target_type, type):
+            raise TypeError(f"[ERROR] 지원하지 않는 target_type: {self.target_type}")
 
-        Returns:
-            type[T]: 요청된 모듈의 클래스 타임.
-
-        Raises:
-            KeyError: 해당 키로 등록된 모듈이 없을 경우.
-        """
+    def Get(self, key: str) -> T:
         if key not in self._module_dict:
-            raise KeyError(f"'{key}' is not registered in {self.name}")
+            raise KeyError(f"'{key}'은(는) {self.name}에 등록되지 않았음.")
         return self._module_dict[key]
 
-    def Register_module(self, name: str | None = None) -> Callable[[type[T]], type[T]]:
-        """클래스를 레지스트리에 등록하는 데코레이터 팩토리입니다.
+    def Register_module(self, name: str | None = None) -> Callable[[C], C]:
+        def _register(obj: C) -> C:
+            _obj_is_type = inspect.isclass(obj)
+            _obj_is_callable = callable(obj)
 
-        Args:
-            name (str | None, optional): 명시적 등록 이름. 지정하지 않으면 클래스명(소문자) 사용. Defaults to None.
+            _for_callable = self._is_callable_target
 
-        Returns:
-            Callable[[type[T]], type[T]]: 실제 등록을 수행하는 데코레이터 함수.
+            # [핵심 1] XNOR 논리: 클래스 전용에 함수가 오거나, 함수 전용에 클래스가 오면 원천 차단
+            if _obj_is_type == _for_callable:
+                _target_name = "Callable" if _for_callable else "Class"
+                raise TypeError(
+                    f"[ERROR] '{getattr(obj, '__name__', obj)}'은(는) "
+                    f"레지스트리 목적({_target_name} 전용)과 일치하지 않습니다."
+                )
+
+            # [핵심 2] 클래스 상속 계층 검증
+            if _obj_is_type:
+                if not issubclass(obj, self.target_type):
+                    raise TypeError(f"'{obj.__name__}'은(는) '{self.target_type.__name__}'의 하위 클래스여야 함.")
             
-        Raises:
-            TypeError: 등록하려는 클래스가 base_class의 하위 클래스가 아닌 경우.
-            KeyError: 이미 동일한 이름으로 등록된 모듈이 존재하는 경우.
-        """
-        def _register(cls: type[T]) -> type[T]:
-            # 타입 검증 (Fail-fast)
-            if not issubclass(cls, self.base_class):
-                raise TypeError(f"'{cls.__name__}' must be a subclass of {self.base_class.__name__}")
+            # [핵심 3] Callable 파라미터 개수 런타임 검증 (방어적 프로그래밍)
+            elif _obj_is_callable:
+                if self._expected_param_count >= 0:
+                    sig = inspect.signature(obj)
+                    _actual_params = [
+                        p for p in sig.parameters.values() 
+                        if p.kind in (inspect.Parameter.POSITIONAL_OR_KEYWORD, inspect.Parameter.POSITIONAL_ONLY)
+                    ]
+                    if len(_actual_params) != self._expected_param_count:
+                        raise TypeError(
+                            f"[ERROR] 파라미터 개수 불일치. 요구됨: {self._expected_param_count}개, 실제: {len(_actual_params)}개."
+                        )
+            else:
+                raise TypeError(f"[ERROR] '{obj}'은(는) 지원하지 않는 객체 타입입니다.")
 
-            module_name = name if name is not None else cls.__name__.lower()
-            if module_name in self._module_dict:
-                raise KeyError(f"'{module_name}' is already registered in {self.name}")
+            # [핵심 4] 안전한 식별자 추출 및 등록
+            _name = name or getattr(
+                obj, "__name__", getattr(
+                    obj.__class__, "__name__", "")
+                ).lower()
+            if _name == "<lambda>" or not _name:
+                raise ValueError(
+                    "이름을 추론할 수 없거나 람다 함수입니다. name 파라미터를 명시하세요.")
 
-            self._module_dict[module_name] = cls
-            return cls
+            if _name in self._module_dict:
+                raise KeyError(f"'{_name}'은(는) 이미 {self.name}에 등록됨.")
+
+            self._module_dict[_name] = cast(T, obj)
+            return obj
+            
         return _register
 
 
