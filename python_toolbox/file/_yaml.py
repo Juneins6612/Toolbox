@@ -1,4 +1,4 @@
-"""YAML(.yaml) 파일 입출력."""
+"""YAML file reader and writer."""
 from __future__ import annotations
 from pathlib import Path
 from typing import Any
@@ -8,8 +8,23 @@ import yaml
 from ._base import File_Process, Handle_exp, Suffix_check
 
 
+class _Smart_Dumper(yaml.Dumper):
+    def represent_sequence(self, tag, sequence, flow_style=None):
+        if all(not isinstance(v, (dict, list, tuple)) for v in sequence):
+            flow_style = True
+        return super().represent_sequence(tag, sequence, flow_style=flow_style)
+
+
+# tuple 을 !!python/tuple 태그 없이 일반 시퀀스로 덤프한다(다시 읽으면 list).
+_Smart_Dumper.add_representer(
+    tuple,
+    lambda dumper, data: dumper.represent_sequence(
+        "tag:yaml.org,2002:seq", list(data)),
+)
+
+
 class Yaml(File_Process):
-    """YAML 파일의 읽기/쓰기를 제공하는 클래스."""
+    """Handles YAML file persistence."""
 
     loader = yaml.FullLoader
 
@@ -18,14 +33,15 @@ class Yaml(File_Process):
     def Read_from(
         cls, file: Path, enc: str = "UTF-8", **kwarg
     ) -> tuple[bool, Any]:
-        """YAML 파일을 읽어 객체로 반환.
+        """Reads a YAML file into a Python object.
 
         Args:
-            file: YAML 파일 경로.
-            enc: 인코딩.
+            file: Input YAML file path.
+            enc: Text encoding.
+            **kwarg: Unused compatibility arguments.
 
         Returns:
-            (성공 여부, 파싱된 객체).
+            A tuple of ``(is_ok, parsed_object)``.
         """
         _, _file = Suffix_check(file, ".yaml")
 
@@ -40,20 +56,22 @@ class Yaml(File_Process):
     def Write_to(
         cls, file: Path, data: Any, enc: str = "UTF-8", indent: int = 4
     ) -> bool:
-        """데이터를 YAML 형식으로 파일에 저장.
+        """Writes data to a YAML file.
 
         Args:
-            file: 저장 파일 경로.
-            data: 저장 데이터.
-            enc: 인코딩.
-            indent: 들여쓰기 수준.
+            file: Output YAML file path.
+            data: Data to serialize.
+            enc: Text encoding.
+            indent: YAML indentation level.
 
         Returns:
-            저장 성공 여부.
+            ``True`` when the write succeeds.
         """
         cls.Ensure_dir(file)
         _, _path = Suffix_check(file, ".yaml", True)
 
         with _path.open(mode="w", encoding=enc) as _f:
-            yaml.dump(data, _f, indent=indent, sort_keys=False)
+            yaml.dump(
+                data, _f, indent=indent, sort_keys=False, allow_unicode=True,
+                Dumper=_Smart_Dumper)
         return True

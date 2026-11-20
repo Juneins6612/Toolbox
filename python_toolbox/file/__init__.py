@@ -1,38 +1,64 @@
-"""파일 처리 통합 패키지 — 텍스트/JSON/YAML 입출력 + 예외 처리.
+"""Unified file I/O package for text, JSON, and YAML handlers."""
+from __future__ import annotations
+from pathlib import Path
+from typing import Any, cast
 
-확장자 기반 디스패치(Read_from/Write_to)로 포맷 무관 파일 처리가 가능하며,
-포맷별 클래스(Text/Json/Yaml)로 세부 동작을 직접 호출할 수도 있음.
-
-## 모듈 구성
-- `_base`: File_Process ABC, Handle_exp 데코레이터, Suffix_check, 에러 카탈로그
-- `_text` / `_json` / `_yaml`: 포맷별 처리 클래스
-- `dispatch`: 확장자 기반 디스패치 함수 (Read_from / Write_to)
-- `group`: 파일 그룹 디렉토리 생성 유틸 (Make_the_file_group)
-"""
-from ._base import (
-    Handle_exp,
-    File_Process,
-    Suffix_check,
-    BASIC_FILE_ERROR,
-    JSON_FILE_READ_ERROR,
-)
+from ._base import File_Process
 from ._text import Text
 from ._json import Json
 from ._yaml import Yaml
-from .dispatch import Read_from, Write_to
+from ._csv import Csv
 from .group import Make_the_file_group
 
 
+FILE_PROCESS: dict[str, type[File_Process]] = {
+    ".txt": Text,
+    ".json": Json,
+    ".yaml": Yaml,
+    ".csv": Csv,
+}
+
+
+def _resolve(file: Path) -> type[File_Process]:
+    if not Path.is_file(file):
+        raise ValueError(f"!!! This path {file} is not FILE !!!")
+    _processor = FILE_PROCESS.get(file.suffix.lower())
+    if _processor is None:
+        raise ValueError(f"File extension '{file.suffix}' is not supported")
+    return _processor
+
+
+def Read_from(file: Path, enc: str = "UTF-8", **kwarg) -> tuple[bool, Any]:
+    return _resolve(file).Read_from(file, enc, **kwarg)
+
+
+def Make_dict_from(
+    file: Path, enc: str = "UTF-8", **kwarg
+)-> tuple[bool, dict]:
+    _done, _data = Read_from(file, enc, **kwarg)
+    return _done, cast(dict, _data)
+
+
+def Make_list_from(
+    file: Path, enc: str = "UTF-8", **kwarg
+) -> tuple[bool, list]:
+    _done, _data = Read_from(file, enc, **kwarg)
+    return _done, cast(list, _data)
+
+
+def Write_to(file: Path, data: Any, enc: str = "UTF-8", **kwarg) -> None:
+    _processor = FILE_PROCESS.get(file.suffix.lower())
+    if _processor is None:
+        raise ValueError(
+            f"File extension '{file.suffix}' is not supported for writing.")
+    _processor.Write_to(file, data, enc, **kwarg)
+
+
 __all__ = [
-    "Handle_exp",
-    "File_Process",
-    "Suffix_check",
-    "BASIC_FILE_ERROR",
-    "JSON_FILE_READ_ERROR",
-    "Text",
-    "Json",
-    "Yaml",
+    "FILE_PROCESS",
     "Read_from",
+    "Make_dict_from",
+    "Make_list_from",
     "Write_to",
     "Make_the_file_group",
 ]
