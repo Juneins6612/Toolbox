@@ -1,34 +1,41 @@
-# pyproject.toml
-
 [build-system]
-requires = ["setuptools>=61.0"]
+requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "AIS_gui_toolbox"
-version = "0.0.2"
+name = "ui_toolbox"
+version = "0.1.0"
 authors = [
-  { name="AIS-GUI-Toolbox-Developer", email="developer@example.com" },
+  { name="Choi_keonghun & Jun_eins", email="dev.gyounghun6612@gmail.com" },
 ]
-description = "A GUI toolbox with an OpenGL renderer for 3D visualization, including 3D Gaussian Splatting."
+description = "Domain-free Qt widgets and their contracts, built on PySide6."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.10",
     "Operating System :: OS Independent",
-    "Topic :: Scientific/Engineering :: Visualization",
-    "Topic :: Multimedia :: Graphics :: 3D Rendering",
+    "Topic :: Software Development :: User Interfaces",
 ]
 dependencies = [
     "PySide6",
-    "viser",
-    "open3d",
-    "torch",
-    "numpy", # numpy는 대부분의 그래픽스/ML 라이브러리에서 필수적이므로 명시적으로 추가합니다.
-    "PyOpenGL",
-    "PyOpenGL_accelerate",
-    "plyfile",
-    "python_toolbox @ git+https://github.com/SEOULTECH-AIS-gyounghun6612/AIS_python_toolbox.git",
-    "vision_toolbox @ git+https://github.com/SEOULTECH-AIS-gyounghun6612/AIS_vision_toolbox.git",
+    "numpy",
+    "python_toolbox @ git+https://github.com/DXR-keonghun6612/ToolBox.git@HUB#subdirectory=python_toolbox",
 ]
+
+[project.optional-dependencies]
+dev = [
+    "flake8",
+    "black",
+    "isort",
+    "pytest",
+]
+
+[tool.setuptools.packages.find]
+include = ["ui_toolbox*"]
+
+[tool.pytest.ini_options]
+testpaths = ["test"]
+
+[project.urls]
+"Homepage" = "https://github.com/DXR-keonghun6612/ToolBox/tree/HUB/ui_toolbox"
