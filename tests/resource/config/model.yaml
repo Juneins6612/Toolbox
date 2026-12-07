@@ -1,0 +1,3 @@
+config_type: test_conv_Config
+patch: 32
+depth: 50

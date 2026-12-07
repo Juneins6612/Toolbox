@@ -1,0 +1,7 @@
+config_type: test_job
+epochs: 3
+meta:
+  model: file@./model.yaml
+  loop:
+    config_type: test_loop
+    max_iters: 100
