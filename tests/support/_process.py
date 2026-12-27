@@ -1,42 +1,50 @@
-"""process test 의 프로세스 대상 - spawn 자식이 다시 import 하는 자리라 test 파일 밖.
-
-셋 모두 test 가 띄우는 가운데 프로세스(host) - test 가 host 를 끊고, 그 아래 자식이 따라 끝나는지 봄.
-- `Host_child` : `Follow_parent` 를 건 자식 하나를 띄우고 기다림. 자식은 `<폴더>/child.pid` 에 자기 pid
-- `Host_launcher` : launcher 로 `pid_wait` 하나를 돌림 - job 은 `<폴더>/out/pid_wait/pid.txt` 에 자기 pid
-- `Host_key_job` : `keyed_wait` 를 키 둘, 워커 둘로 돌림 - 워커는 `<폴더>/out/keyed_wait/<키>.pid` 에 자기 pid
-"""
+"""테스트용 프로세스 함수 - spawn 방식의 자식 프로세스도 import"""
 from __future__ import annotations
 
 import multiprocessing
-import os
 import time
 from pathlib import Path
 
-from support import _jobs  # noqa: F401 - 등록(`JOBS`, `CONFIGS`)
+from python_toolbox.runtime.flow import (
+    LOCK_FILE,
+    START_METHOD,
+    Follow_parent,
+    Run,
+)
+from python_toolbox.system import File_Lock
+from tests.support._jobs import Waiting
 
-from python_toolbox.run.launcher import Launcher
-from python_toolbox.run.process import START_METHOD, Follow_parent
-
-#: host 가 스스로 끝낼 때까지(초) - 끊기지 않으면 끝나서 test 가 실패로 봄.
+#: 부모가 종료되지 않을 때 스스로 끝나는 시간(초)
 LIMIT = 10.0
 
 
 def _Child(folder: str) -> None:
+    """`Follow_parent` 를 호출하고 대기하는 자식 - 끝날 때까지 `child/` 를 잠금"""
     Follow_parent()
-    (Path(folder) / "child.pid").write_text(str(os.getpid()))
-    time.sleep(LIMIT)
+    _folder = Path(folder) / "child"
+    with File_Lock(_folder / LOCK_FILE):
+        (_folder / "started").touch()
+        time.sleep(LIMIT)
 
 
 def Host_child(folder: str) -> None:
-    _child = multiprocessing.get_context(START_METHOD).Process(target=_Child, args=(folder,))
+    """자식 하나를 직접 시작하는 host"""
+    _child = multiprocessing.get_context(START_METHOD).Process(
+        target=_Child, args=(folder,)
+    )
     _child.start()
     _child.join()
 
 
-def Host_launcher(folder: str) -> None:
-    _meta = {"workspace": folder, "save_path": "out", "log": None, "meta": {"pid_wait": {"config_type": "test_job"}}}
-    Launcher(meta=_meta).Run(["pid_wait"])
+def Host_workers(folder: str) -> None:
+    """`Run` 의 worker 둘을 가진 host - worker 는 결과 폴더를 잠금"""
+    Run(Waiting(), folder, {"a": {}, "b": {}}, workers=2)
 
 
-def Host_key_job(folder: str) -> None:
-    _jobs.Keyed_Wait_Job("keyed_wait", folder, save_root=f"{folder}/out").Run(keys=["a", "b"], workers=2)
+def Hold_lock(folder: str) -> None:
+    """`held` 파일로 점유를 알리고 `release` 파일이 생길 때까지 잠금 유지"""
+    with File_Lock(Path(folder) / "lock"):
+        (Path(folder) / "held").write_text("1")
+        _until = time.monotonic() + LIMIT
+        while not (Path(folder) / "release").exists() and time.monotonic() < _until:
+            time.sleep(0.05)

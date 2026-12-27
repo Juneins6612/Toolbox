@@ -1,73 +1,64 @@
-"""CSV file reader and writer."""
+"""CSV 처리기"""
 from __future__ import annotations
+
 import csv
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from ._base import File_Process, Handle_exp, Suffix_check, BASIC_FILE_ERROR
+from ._base import File_Failure, File_Option, File_Process, Unstorable
 
 
-CSV_FILE_READ_ERROR = {
-    **BASIC_FILE_ERROR,
-    csv.Error: "CSV 파싱 오류 발생",
-}
+@dataclass(frozen=True)
+class Csv_Option(File_Option):
+    """
+    Attributes:
+        delimiter: 열 구분자
+        fieldnames: 쓸 열의 이름과 순서 - 없으면 첫 행의 key
+    """
+
+    delimiter: str = ","
+    fieldnames: list[str] | None = None
 
 
 class Csv(File_Process):
-    """Handles CSV file persistence as rows of dicts (header required)."""
+    """CSV 파일 <-> 행 dict 의 list - 첫 줄이 열 이름"""
+
+    OPTION = Csv_Option
+    READ_ERRORS = {csv.Error: File_Failure.PARSE}
+    #: `ValueError` 는 열 이름에 없는 key
+    WRITE_ERRORS = dict.fromkeys(
+        (csv.Error, ValueError), File_Failure.UNSERIALIZABLE
+    )
 
     @classmethod
-    @Handle_exp(extra_exp=CSV_FILE_READ_ERROR)
-    def Read_from(
-        cls, file: Path, enc: str = "UTF-8", delimiter: str = ","
-    ) -> tuple[bool, list[dict[str, Any]]]:
-        """Reads a CSV file into a list of dicts via DictReader.
+    def Check(cls, value: Any, at: str = "") -> None:
+        """행 dict 의 list 인지 검사 - 행의 값은 scalar 만
 
-        Args:
-            file: Input CSV file path.
-            enc: Text encoding.
-            delimiter: Field delimiter character.
-
-        Returns:
-            A tuple of ``(is_ok, rows)``.
+        Raises:
+            Unstorable: 행의 list 가 아님, scalar 가 아닌 값
         """
-        _, _file = Suffix_check(file, ".csv")
-
-        if not _file.exists():
-            return False, []
-
-        with _file.open(encoding=enc, newline="") as _f:
-            return True, list(csv.DictReader(_f, delimiter=delimiter))
+        if type(value) is not list:
+            raise Unstorable("value: expected a list of rows")
+        for _i, _row in enumerate(value):
+            if type(_row) is not dict:
+                raise Unstorable(f"[{_i}]: expected a dict")
+            for _k, _v in _row.items():
+                cls._Check_basic(_v, f"[{_i}].{_k}")
 
     @classmethod
-    @Handle_exp()
-    def Write_to(
-        cls,
-        file: Path,
-        data: list[dict[str, Any]],
-        enc: str = "UTF-8",
-        delimiter: str = ",",
-        fieldnames: list[str] | None = None,
-    ) -> bool:
-        """Writes a list of dicts to a CSV file via DictWriter.
+    def _Read(cls, file: Path, option: Csv_Option) -> list[dict[str, Any]]:
+        with file.open(encoding=option.enc, newline="") as _f:
+            return list(csv.DictReader(_f, delimiter=option.delimiter))
 
-        Args:
-            file: Output CSV file path.
-            data: Rows to write; each row must be a dict.
-            enc: Text encoding.
-            delimiter: Field delimiter character.
-            fieldnames: Column order; inferred from first row when omitted.
-
-        Returns:
-            ``True`` when the write succeeds.
-        """
-        cls.Ensure_dir(file)
-        _, _path = Suffix_check(file, ".csv", True)
-
-        _fields = fieldnames or (list(data[0].keys()) if data else [])
-
-        with _path.open(mode="w", encoding=enc, newline="") as _f:
-            _writer = csv.DictWriter(_f, fieldnames=_fields, delimiter=delimiter)
+    @classmethod
+    def _Write(
+        cls, file: Path, data: list[dict[str, Any]], option: Csv_Option
+    ) -> None:
+        _fields = option.fieldnames or (list(data[0]) if data else [])
+        with file.open(mode="w", encoding=option.enc, newline="") as _f:
+            _writer = csv.DictWriter(
+                _f, fieldnames=_fields, delimiter=option.delimiter
+            )
             _writer.writeheader()
             _writer.writerows(data)
-        return True

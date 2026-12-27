@@ -1,156 +1,181 @@
-"""설정 공간 - root 파일을 겹치고 `file@`, `config@` 를 펼쳐 meta 를 만들고, argv 로 덮고, 참조를 풀어 고른 설정 하나를 지음.
+"""설정의 흐름 - 기본값, 파일과 CLI override, 참조 resolve, 노드 build, 저장
 
-입력 `tests/resource/config/`
-- `hub.yaml` : `data`(`${model.patch}` 하나, 참조 list, 섞인 글 `tag`), `model: file@./model.yaml`, `net: file@./net/net.yaml`
-- `model.yaml` : `config_type: test_conv_Config`, `patch`, `depth`
-- `res.yaml` : `config_type: test_res_Config`, `depth` - argv `file@` 로 `model` 을 바꿈
-- `net/net.yaml` : `backbone`(`${model.patch}`), `heads`(`config@`, `null` 원소), `bag.one: file@./head.yaml` - 그 파일 폴더 기준
-- `net/head.yaml` : `width`
-- `extra.yaml` : 둘째 root 파일 - `data.name` 만
-- `loop.yaml` : 자기 자신을 `file@`
-- `broken.yaml` : 순환 참조 `a` <-> `b`, 없는 경로 참조 `lost`
+자원 파일 없음
 """
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import field
 from pathlib import Path
+from typing import Any
 
 import pytest
 
-from python_toolbox.config import CONFIGS, Base_Config, Config_Space
+from python_toolbox.file import Read_from, Write_to
+from python_toolbox.runtime.meta.meta import Meta
+from python_toolbox.runtime.node.config import Config
 
-_RES = Path(__file__).parent / "resource" / "config"
 
-
-@dataclass
-class _Model_Config(Base_Config):
-    patch: int = 0
-    depth: int = 0
+class _Optim(Config):
     lr: float = 0.1
-    kind: str = "base"
+    decay: float = 0.01
 
 
-@CONFIGS.Register_module("test_conv_Config")
-@dataclass
-class _Conv_Config(_Model_Config):
-    kernel: int = 3
-    kind: str = "conv"
+class _Loader(Config):
+    batch: int = 1
+    half: int = 1
+    args: dict[str, Any] = field(default_factory=dict)
 
 
-@CONFIGS.Register_module("test_res_Config")
-@dataclass
-class _Res_Config(_Model_Config):
-    kind: str = "res"
+class _Named(Config):
+    known: dict[str, _Optim] = field(default_factory=lambda: {"a": _Optim()})
+    empty: dict[str, _Optim] = field(default_factory=dict)
 
 
-@dataclass
-class _Head_Config(Base_Config):
-    width: int = 0
-
-
-@CONFIGS.Register_module("test_wide_head_Config")
-@dataclass
-class _Wide_Head_Config(_Head_Config):
-    scale: int = 2
-
-
-@CONFIGS.Register_module("test_net_Config")
-@dataclass
-class _Net_Config(Base_Config):
-    backbone: _Head_Config = field(default_factory=_Head_Config)
-    heads: list[_Head_Config] = field(default_factory=list)
-    bag: dict[str, _Head_Config] = field(default_factory=dict)
-    spare: _Head_Config | None = None
-
-
-@CONFIGS.Register_module("test_data_Config")
-@dataclass
-class _Data_Config(Base_Config):
+class _Learning(Config):
     name: str = ""
-    patch: int = 0
-    sizes: list[int | None] = field(default_factory=list)
-    tag: str = ""
+    model: dict[str, Any] = field(default_factory=dict)
+    optim: _Optim = field(default_factory=_Optim)
+    train: _Loader = field(default_factory=_Loader)
+    valid: _Loader = field(default_factory=_Loader)
 
 
-def test_config_space_flow(monkeypatch):
-    _space = Config_Space()
+_LEARNING = """
+model: ${file@./model.yaml}
+optim: {lr: 0.5}
+train:
+  batch: 4
+  half: ${.batch}
+  args: {classes: "${model.classes}", decay: "${optim.decay}", text: "$${raw}", all: "${model}"}
+valid:
+  batch: ${..train.batch}
+"""
 
-    # step : load - file@ placed and nested by its own folder, config@ expanded, references read through
-    _space.Load(_RES / "hub.yaml")
-    assert _space.Get("model.patch") == 32, "load: file@ content in place"
-    assert _space.Get("net.bag.one.width") == 4, "load: nested file@ relative to its file"
-    assert _space.Get("net.heads")[1:] == [{"config_type": "test_wide_head_Config"}, None], \
-        "load: config@ expanded, None element kept"
-    assert _space.Get("data.sizes") == [32, 50, None], "load: whole references in a list keep type"
-    assert _space.Get("data.tag") == "det_v1", "load: mixed reference to text"
-    with pytest.raises(FileNotFoundError):
-        _space.Load(_RES / "missing.yaml")
-    with pytest.raises(ValueError):
-        _space.Load(_RES / "loop.yaml")
 
-    # step : second root file overlays - dict merged inside, other keys kept
-    _space.Load(_RES / "extra.yaml")
-    assert _space.Get("data.name") == "cls" and _space.Get("data.patch") == 32, "overlay: merged inside"
+def _Written(folder: Path, data: dict[str, Any]) -> Meta:
+    """`data` 를 파일에 쓰고 읽은 meta"""
+    Write_to(folder / "written.yaml", data).Unwrap()
+    _meta = Meta()
+    _meta.Load(folder / "written.yaml")
+    return _meta
 
-    # step : override - value replaced, field not in the file added, references follow
-    _space.Override(["model.patch=64", "model.kernel=5", "model.lr=1"])
-    assert _space.Get("data.patch") == 64 and _space.Get("model.kernel") == 5, "override: replaced, added"
-    with pytest.raises(ValueError):
-        _space.Override(["model.patch"])
-    with pytest.raises(ValueError):
-        _space.Override(["model.patch.x=1"])
-    with pytest.raises(KeyError):
-        _space.Override(["model=config@nowhere"])
 
-    # step : build - one picked config, subclass by config_type, defaults for unwritten fields
-    _model = _space.Build("model", _Model_Config)
-    assert type(_model) is _Conv_Config and (_model.patch, _model.kernel, _model.lr, _model.kind) == (64, 5, 1, "conv"), \
-        "build: subclass, overrides, int into float, default"
-    assert _space.Build("data", _Data_Config).sizes == [64, 50, None], "build: list field as is"
-    _net = _space.Build("net", _Net_Config)
-    assert type(_net.backbone) is _Head_Config and _net.backbone.width == 64, "build: nested field by annotation"
-    assert [type(_h) for _h in _net.heads[:2]] == [_Head_Config, _Wide_Head_Config] and _net.heads[2] is None, \
-        "build: list of configs, picked inside, None element kept"
-    assert _net.bag["one"].width == 4 and _net.spare is None, "build: dict of configs, optional None"
-    _space.Override(["net.bag.two.width=3"])
-    assert _space.Build("net", _Net_Config).bag["two"].width == 3, "build: new dict key from argv"
-    with pytest.raises(TypeError):
-        _space.Build("model", _Head_Config)
-    with pytest.raises(ValueError):
-        _space.Build("net.backbone", _Head_Config)
+def test_config(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "learning.yaml").write_text(_LEARNING)
+    (tmp_path / "model.yaml").write_text("classes: 3\nwidth: 8\n")
+    monkeypatch.chdir(tmp_path)
 
-    # step : build from a dict alone - no file
-    _alone = Config_Space({"m": {"config_type": "test_conv_Config", "depth": True}}).Build("m", _Model_Config)
-    assert _alone.depth is True, "dict: built without a file, bool into int"
+    # step : declare - a setting without a default fails
+    with pytest.raises(TypeError, match="'a' has no default"):
+        type("_Bad", (Config,), {"__annotations__": {"a": "int"}})
 
-    # step : field checks at construction - type, None, unknown field, unregistered, not a mapping
-    for _bad, _error in [
-        ({"depth": "abc"}, TypeError),
-        ({"depth": None}, TypeError),
-        ({"knl": 1}, TypeError),
-        ({"config_type": "nowhere"}, KeyError),
-    ]:
-        with pytest.raises(_error):
-            Config_Space({"m": {"config_type": "test_conv_Config", **_bad}}).Build("m", _Model_Config)
-    with pytest.raises(TypeError):
-        Config_Space({"n": {"config_type": "test_net_Config", "backbone": None}}).Build("n", _Net_Config)
-    with pytest.raises(TypeError):
-        Config_Space({"n": {"config_type": "test_net_Config", "backbone": 3}}).Build("n", _Net_Config)
+    # step : defaults, file, references - value not written in the file can be pointed at
+    _meta = Meta(_Learning().To_dict())
+    _meta.Load("learning.yaml")
+    _config = _Learning(**_meta.Get())
+    assert (_config.optim.lr, _config.optim.decay) == (0.5, 0.01), "file: only the written keys"
+    assert _config.train.args == {
+        "classes": 3, "decay": 0.01, "text": "${raw}",
+        "all": {"classes": 3, "width": 8}
+    }, f"reference: {_config.train.args}"
+    assert _config.train.half == 4, "reference: same level"
+    assert _config.valid.batch == 4, "reference: one level up"
 
-    # step : replace - file@, config@ over a dict replace it, references to dropped values fail
-    monkeypatch.chdir(_RES)
-    _space.Override(["model=file@./res.yaml"])
-    assert _space.Get("model") == {"config_type": "test_res_Config", "depth": 101}, "replace: file@ from cwd"
-    assert type(_space.Build("model", _Model_Config)) is _Res_Config, "replace: other subclass"
-    _space.Override(["model=config@test_conv_Config"])
-    assert _space.Get("model") == {"config_type": "test_conv_Config"}, "replace: config@"
-    with pytest.raises(KeyError):
-        _space.Build("data", _Data_Config)
+    # step : files behind files - from the folder of the file that has the text, other text stays
+    (tmp_path / "in" / "deep").mkdir(parents=True)
+    (tmp_path / "top.yaml").write_text(
+        "model: ${file@./in/model.yaml}\n"
+        "image: ./in/a.png\n"
+        "rows: [\"${file@in/a.csv}\"]\n"
+    )
+    (tmp_path / "in" / "model.yaml").write_text("head: ${file@./deep/head.json}\n")
+    (tmp_path / "in" / "deep" / "head.json").write_text('{"n": 3}')
+    (tmp_path / "in" / "a.csv").write_text("k\n1\n")
+    _files = Meta()
+    _files.Load(tmp_path / "top.yaml")
+    _want = {"model": {"head": {"n": 3}}, "image": "./in/a.png", "rows": [[{"k": "1"}]]}
+    assert _files.Get() == _want, f"files: {_files.Get()}"
+    (tmp_path / "in" / "deep" / "head.json").unlink()
+    with pytest.raises(FileNotFoundError, match="head.json"):
+        _files.Load(tmp_path / "top.yaml")
+    assert _files.Get("model.head.n") == 3, "files: unchanged after a failure"
+    (tmp_path / "loop.yaml").write_text("a: ${file@./loop.yaml}\n")
+    with pytest.raises(ValueError, match="refers back"):
+        _files.Load(tmp_path / "loop.yaml")
 
-    # step : broken references fail - cycle, missing path
-    _broken = Config_Space()
-    _broken.Load(_RES / "broken.yaml")
-    with pytest.raises(ValueError):
-        _broken.Get("a")
-    with pytest.raises(KeyError):
-        _broken.Get("lost")
+    # step : cover by CLI texts - places that point follow, a reference in a text works
+    _meta.Override([
+        "model.classes=20", "optim={decay: 1}", "train.batch=${model.width}",
+        "name=run"
+    ])
+    _config = _Learning(**_meta.Get())
+    assert _config.train.args["classes"] == 20, "cli: reference followed"
+    assert _config.train.half == 8, "cli: reference in a text"
+    assert _config.name == "run", "cli: plain value"
+    assert (_config.optim.lr, _config.optim.decay) == (0.5, 1), "cli: only the given keys"
+
+    # step : elements of a dict - known by the defaults, the file may write a part
+    (tmp_path / "named.yaml").write_text("known: {a: {lr: 0.5}}\nempty: {b: {lr: 0.5}}\n")
+    _dict = Meta(_Named().To_dict())
+    _dict.Load("named.yaml")
+    _dict.Override(["known.a.decay=1"])
+    assert _Named(**_dict.Get()).known["a"] == _Optim(lr=0.5, decay=1), "dict: omitted field"
+    with pytest.raises(ValueError, match="empty.b.decay: no such address"):
+        _dict.Override(["empty.b.decay=1"])
+
+    # step : cover by a file - from the folder of the run
+    (tmp_path / "small.yaml").write_text("classes: 2\ndepth: 1\n")
+    _meta.Override(["model=${file@./small.yaml}"])
+    _want = {"classes": 2, "width": 8, "depth": 1}
+    assert _meta.Get("model") == _want, "cli: file over the old value"
+
+    # step : take a part - its own copy
+    _part = _meta.Get("train")
+    _part["batch"] = 99
+    assert _part["args"]["classes"] == 2, "part: resolved"
+    assert _meta.Get("train.batch") == 8, "part: not shared"
+
+    # step : wrong text - nothing is covered, not even the right ones before it
+    for _text in ("model.zzz=1", "optim={zzz: 1}", "zzz.lr=1", "optim", "name=[1"):
+        with pytest.raises(ValueError):
+            _meta.Override(["name=changed", _text])
+    assert _meta.Get("name") == "run", "wrong text: unchanged"
+
+    # step : a text as it is - `$` twice, also inside a longer text
+    for _text, _want in (
+        ("$${HOME}/out", "${HOME}/out"), ("a/$${b}/$${c}", "a/${b}/${c}"),
+        ("$$${b}", "$${b}"), ("$${file@x}", "${file@x}"),
+        ("file@x", "file@x"), ("$5 {b}", "$5 {b}")
+    ):
+        assert _Written(tmp_path, {"a": _text, "b": 1}).Get("a") == _want, f"as it is: {_text}"
+
+    # step : defaults are values - a reference only from a file or a CLI text
+    _values = {"a": "${b}", "b": 1, "c": ["${file@./none.yaml}", "$${b}"]}
+    _meta_of = Meta(_values)
+    assert _meta_of.Get() == _values, "defaults: as they are"
+    _meta_of.Override(["a=${b}"])
+    assert _meta_of.Get("a") == 1, "defaults: a CLI text points"
+    _meta_of.Override(["a=2026-01-02"])
+    assert _meta_of.Get("a") == "2026-01-02", "cli: a date is a text"
+
+    # step : wrong references - message has the place
+    for _data, _message in (
+        ({"a": "${b.c}"}, "a: cannot resolve"), ({"a": "${..x}"}, "above the top"),
+        ({"a": "x/${b}", "b": 1}, "whole value"), ({"a": "${b}", "b": "${a}"}, "back to itself"),
+        ({"a": {"b": "${a}"}}, "back to itself")
+    ):
+        with pytest.raises(ValueError, match=_message):
+            _Written(tmp_path, _data).Get()
+
+    # step : value the node does not accept - found when building
+    _meta.Override(["train.batch=many"])
+    with pytest.raises(TypeError, match="train: batch"):
+        _Learning(**_meta.Get())
+    assert Meta({"zzz": 1}).Get() == {"zzz": 1}, "meta does not know the node"
+
+    # step : argument of an object, record of the run in one file
+    assert _config.Get_arg()["optim"] is _config.optim, "argument: objects as they are"
+    Write_to(tmp_path / "run" / "config.yaml", _config.To_dict()).Unwrap()
+    _again = _Learning(**Read_from(tmp_path / "run" / "config.yaml").Unwrap())
+    assert _again.optim == _config.optim, "record: member node"
+    assert _again.model == _config.model, "record: resolved values"
+    assert _again.train.args["text"] == "${raw}", "record: a plain text stays"

@@ -1,58 +1,62 @@
-"""Follow_parent - 부모가 사라지면 자식이 따라 끝남. 사슬로 아래까지 - 직접 띄운 자식, launcher 의 job 프로세스, 키 반복의 워커.
+"""부모 종료의 흐름 - host 의 강제 종료 뒤 직접 자식과 `Run` 의 worker 도 종료
 
-입력 파일 없음. 프로세스 대상은 `tests/support/_process.py` - spawn 자식이 다시 import 함.
-케이스마다 빈 폴더(`tmp_path`) - 자식이 자기 pid 를 그 아래에 씀. test 가 가운데 프로세스(host)를 SIGKILL 로 끊음.
+자원 파일 없음 - host 와 자식은 `tests/support/_process.py`
 """
 from __future__ import annotations
 
 import multiprocessing
-import os
-import signal
 import time
 from pathlib import Path
 
 import pytest
-from support._process import Host_child, Host_key_job, Host_launcher
 
-from python_toolbox.run.process import START_METHOD, Follow_parent
+from python_toolbox.runtime.flow import LOCK_FILE, START_METHOD, Follow_parent
+from python_toolbox.system import File_Lock
+from tests.support._process import Host_child, Host_workers
 
-#: 자식이 따라 끝나기를 기다리는 시간(초) - host 의 `LIMIT` 보다 짧아야 따라 끝난 것으로 셈.
+#: 자식의 종료를 기다리는 시간(초) - 자식의 `LIMIT` 이상 금지, 스스로 끝난 것과 구분 불가
 WAIT = 5.0
 
 
-def _Wait_file(path: Path, seconds: float = 30.0) -> int:
-    """`path` 가 생길 때까지 기다려 그 안의 pid."""
+def _Wait_file(path: Path, seconds: float = 30.0) -> None:
+    """`path` 가 생길 때까지 대기"""
     _until = time.monotonic() + seconds
-    while not (path.is_file() and path.read_text()):
+    while not path.is_file():
         if time.monotonic() > _until:
             raise AssertionError(f"wait: {path.name} not written in time")
         time.sleep(0.05)
-    return int(path.read_text())
 
 
-def _Alive(pid: int) -> bool:
+def _Alive(folder: Path) -> bool:
+    """자식이 `folder` 의 잠금을 점유 중인지 - 종료되면 OS 가 해제"""
     try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
+        with File_Lock(folder / LOCK_FILE, wait=False):
+            return False
+    except File_Lock.Held:
+        return True
 
 
-def _Gone_after_kill(host, folder: Path, pid_files: list[str]) -> None:
-    """`folder` 에서 host 를 띄우고 자식 pid 를 받은 뒤 host 를 끊음. 자식이 `WAIT` 안에 모두 끝나야 함."""
-    folder.mkdir()
-    _proc = multiprocessing.get_context(START_METHOD).Process(target=host, args=(str(folder),))
+def _Gone_after_kill(host, folder: Path, children: list[str]) -> None:
+    """host 를 강제 종료한 뒤 자식이 `WAIT` 안에 끝나는지 검사
+
+    Args:
+        host: host 프로세스의 함수
+        folder: host 의 폴더
+        children: 자식마다 잠금을 점유하는 하위 폴더
+    """
+    _proc = multiprocessing.get_context(START_METHOD).Process(
+        target=host, args=(str(folder),)
+    )
     _proc.start()
-    pid_files = [folder / _f for _f in pid_files]
-    _pids = [_Wait_file(_f) for _f in pid_files]
-    os.kill(_proc.pid, signal.SIGKILL)
+    _folders = [folder / _c for _c in children]
+    for _f in _folders:
+        _Wait_file(_f / "started")
+        assert _Alive(_f), f"{host.__name__}: {_f.name} does not hold its lock"
+    _proc.kill()
     _proc.join()
     _until = time.monotonic() + WAIT
-    while any(_Alive(_p) for _p in _pids):
+    while any(_Alive(_f) for _f in _folders):
         if time.monotonic() > _until:
-            for _p in _pids:
-                if _Alive(_p):
-                    os.kill(_p, signal.SIGKILL)
             raise AssertionError(f"{host.__name__}: children outlived the host")
         time.sleep(0.05)
 
@@ -63,10 +67,7 @@ def test_process_flow(tmp_path):
         Follow_parent()
 
     # step : a direct child ends when its parent is killed
-    _Gone_after_kill(Host_child, tmp_path / "direct", ["child.pid"])
+    _Gone_after_kill(Host_child, tmp_path / "direct", ["child"])
 
-    # step : a launcher's job process ends when the launcher process is killed
-    _Gone_after_kill(Host_launcher, tmp_path / "launched", ["out/pid_wait/pid.txt"])
-
-    # step : key job workers end when the job process is killed
-    _Gone_after_kill(Host_key_job, tmp_path / "keyed", ["out/keyed_wait/a.pid", "out/keyed_wait/b.pid"])
+    # step : workers end when the process running the job is killed
+    _Gone_after_kill(Host_workers, tmp_path / "workers", ["a", "b"])

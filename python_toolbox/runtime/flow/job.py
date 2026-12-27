@@ -1,0 +1,54 @@
+"""job 의 부모 `Base_Job` - 입력의 수, 실행되는 프로세스를 모름"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+
+class Base_Job:
+    """입력을 받아 결과를 `workspace` 에 쓰는 작업
+
+    인자
+    - `__init__` 은 설정, `Work` 는 입력마다 다른 값
+    - 필요한 값만 이름 있는 인자로 선언
+    - 하나의 의미를 가진 객체는 인자 하나로 - 인자를 묶기 위한 객체는 만들지 않음
+    - 입력마다 다른 값은 멤버에 저장 금지 - 객체 하나를 여러 입력에 재사용
+
+    하위 job
+    - 멤버로 선언, 상위의 `Work` 가 하위의 `Work` 를 호출 - 하위는 상위를 모름
+    - `workspace` 는 하위마다 폴더 하나 - `self.first.Work(workspace / "first", x)`
+    - 함께 쓸 무거운 자원도 job 하나로 - 상위가 만들어 하위마다 같은 객체를 넘김
+    """
+
+    #: `Setup` 완료 여부
+    _ready = False
+    #: `Setup` 전의 멤버 이름 - 다른 프로세스로 복사되는 범위, 없으면 전부
+    _given: frozenset[str] | None = None
+
+    def Setup(self) -> None:
+        """model 처럼 무거운 멤버의 준비 - 프로세스마다 한 번 호출됨
+
+        - 자신의 것만 준비 - 하위 job 은 이미 준비가 끝난 상태
+        - 여기서 만드는 멤버는 `__init__` 에 선언 금지 - 프로세스 복사 대상이 됨
+        """
+        # 비어 있음 - 필요한 하위 클래스가 채움
+
+    def Work(self, workspace: Path, *arg: Any, **kwarg: Any) -> Any:
+        """입력 하나의 처리 - 하위 클래스가 정의
+
+        결과를 대표하는 파일은 마지막에 쓰기 - 파일의 존재가 완료의 표시
+
+        Args:
+            workspace: 결과 폴더
+
+        Returns:
+            상위 job 이 이어서 쓸 결과 - 최상위 job 의 반환값은 버려짐
+        """
+        raise NotImplementedError(
+            f"{type(self).__name__}.Work is not implemented"
+        )
+
+    def __getstate__(self) -> dict[str, Any]:
+        if self._given is None:
+            return dict(self.__dict__)
+        return {_k: _v for _k, _v in self.__dict__.items() if _k in self._given}
