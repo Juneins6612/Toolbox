@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -10,6 +10,8 @@ authors = [
 ]
 description = "Frequently used Python utility functions and classes for AIS projects."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -31,6 +33,7 @@ dev = [
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["."]
 
 [tool.ruff]
 line-length = 80
@@ -39,4 +42,4 @@ line-length = 80
 include = ["python_toolbox*"]
 
 [project.urls]
-"Homepage" = "https://github.com/DXR-keonghun6612/CORE/tree/python_toolbox"
+"Homepage" = "https://github.com/Juneins6612/Toolbox/tree/python_toolbox"
