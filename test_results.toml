@@ -1,0 +1,9 @@
+# `.utils/tester.py` 가 작성 - 직접 수정 금지
+
+[python_toolbox]
+version = "1.0.0"
+passed = true
+summary = "7 passed in 4.25s"
+tested = "2026-12-28"
+depends = {  }
+tree = "dc65f52fbd58f515d5dfef834a6e49dcd91665cd"
