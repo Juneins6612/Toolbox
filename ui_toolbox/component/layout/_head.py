@@ -1,10 +1,4 @@
-"""머리 줄 - `Head`. 한 줄에 제목, 구분선, 오른쪽 끝 자식.
-
-- 구분선은 비공개 `Line` - 종류는 인자 `line`, 꾸밈은 QSS `Head Line`
-- config 의 자식은 `Head_adapter` 로 받음 - 오른쪽 끝에 차례로. 클래스 속성 `ADAPTER`
-- 제목은 인자 `title` - node `title` 은 부모의 adapter 가 읽는 것이라 따로
-- 배치는 `_row` 하나 - 파생(`Fold`)이 `_arrange` 로 그 줄을 제 배치 안에 둠
-"""
+"""제목 줄 `Head` - 한 줄에 제목, 구분선, 오른쪽 끝의 자식"""
 
 from __future__ import annotations
 
@@ -12,34 +6,35 @@ from typing import ClassVar
 
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLayout, QWidget
 
-from ..form._line import Line
-from ._adapter import Adapter
-
-__all__ = ["Head", "Head_adapter"]
+from .._adapter import Adapter
+from ._line import Line
 
 
-class Head_adapter(Adapter):
-    """config 의 자식을 머리 줄 오른쪽 끝에 차례로."""
+class Head_Adapter(Adapter):
+    """자식을 제목 줄의 오른쪽 끝에 순서대로 배치"""
 
     @classmethod
     def Add(cls, holder: QWidget, child: QWidget, title: str, place: dict) -> None:
-        holder.add(child)
+        holder.Add(child)
 
 
 class Head(QWidget):
-    """머리 줄 하나."""
+    """제목 줄 하나
 
-    #: config 의 자식을 받는 법.
-    ADAPTER: ClassVar[type[Adapter]] = Head_adapter
+    - 구분선은 비공개 `Line` - 종류는 인자 `line`, style 은 QSS 의 `Head Line`
+    - 인자 `title` 은 이 줄의 제목 - `Adapter.Add` 의 `title` 은 부모가 쓰는 별개의 값
+    """
+
+    ADAPTER: ClassVar[type[Adapter]] = Head_Adapter
 
     def __init__(self, title: str = "", line: str = "thin", parent: QWidget | None = None) -> None:
-        """Args:
-        title: 제목. 비면 제목 칸 없음.
-        line: 구분선 종류 - `Line` 의 `KINDS` 하나.
-        parent: 부모 위젯.
+        """
+        Args:
+            title: 제목 - 빈 문자열이면 숨김
+            line: 구분선의 종류 - `_line` 의 `KINDS` 중 하나
 
         Raises:
-            ValueError: 모르는 선 종류일 때.
+            ValueError: 모르는 `line`
         """
         super().__init__(parent)
         self._row = QHBoxLayout()
@@ -52,17 +47,17 @@ class Head(QWidget):
         self._arrange(self._row)
 
     def _arrange(self, row: QLayout) -> None:
-        """머리 줄을 제 배치로 - 파생이 덮어 다른 배치 안에 둠."""
+        """제목 줄을 위젯의 배치로 설정 - 다른 배치에 넣는 하위 클래스가 재정의"""
         self.setLayout(row)
 
-    def add(self, child: QWidget) -> None:
-        """오른쪽 끝에 하나 붙임."""
+    def Add(self, child: QWidget) -> None:
+        """오른쪽 끝에 하나 추가"""
         self._row.addWidget(child)
 
-    def lead(self, child: QWidget) -> None:
-        """맨 앞에 하나 넣음 - 제목 앞. builder 가 접기 버튼을 넣는 자리."""
+    def Lead(self, child: QWidget) -> None:
+        """제목 앞에 하나 추가 - 접기 버튼 등"""
         self._row.insertWidget(0, child)
 
-    def title(self) -> str:
-        """제목."""
+    def Title(self) -> str:
+        """제목 문자열"""
         return self._title.text()

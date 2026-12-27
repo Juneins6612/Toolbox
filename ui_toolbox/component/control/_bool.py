@@ -1,73 +1,71 @@
-"""bool control - check, toggle."""
+"""bool 하나를 읽고 쓰는 control - 체크박스, 토글 버튼"""
 
 from __future__ import annotations
 
 from PySide6.QtCore import Signal
 from PySide6.QtWidgets import QCheckBox, QPushButton, QWidget
 
-__all__ = ["Bool_check", "Bool_toggle"]
 
-
-class Bool_check(QCheckBox):
-    """체크박스.
+class Bool_Check(QCheckBox):
+    """체크박스
 
     Attributes:
-        value_changed: 새 참 · 거짓
+        value_changed: 바뀐 값
     """
 
     value_changed = Signal(bool)
 
     def __init__(self, default: bool = False, text: str = "",
                  parent: QWidget | None = None) -> None:
-        """Args:
-        default: 초기값.
-        text: 상자 옆 문구. 비면 상자만.
-        parent: 부모 위젯.
+        """
+        Args:
+            default: 초기값
+            text: 체크박스 옆의 텍스트
         """
         super().__init__(text, parent)
-        self.set_value(default)
+        self.Set_value(default)
         self.toggled.connect(self._on_changed)
 
     def _on_changed(self, v: bool) -> None:
         self.value_changed.emit(v)
 
-    def value(self) -> bool:
+    def Value(self) -> bool:
         return self.isChecked()
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setChecked(bool(value))
         self.blockSignals(False)
 
 
-class Bool_toggle(QPushButton):
-    """눌린 채로 남는 버튼.
+class Bool_Toggle(QPushButton):
+    """눌린 상태가 유지되는 버튼
 
     Attributes:
-        value_changed: 새 참 · 거짓
+        value_changed: 바뀐 값
     """
 
     value_changed = Signal(bool)
 
     def __init__(self, text: str, default: bool = False,
                  parent: QWidget | None = None) -> None:
-        """Args:
-        text: 버튼 글자.
-        default: 초기값.
-        parent: 부모 위젯.
+        """
+        Args:
+            text: 버튼의 텍스트
+            default: 초기값
         """
         super().__init__(text, parent)
         self.setCheckable(True)
-        self.set_value(default)
+        self.Set_value(default)
         self.toggled.connect(self._on_changed)
 
     def _on_changed(self, v: bool) -> None:
         self.value_changed.emit(v)
 
-    def value(self) -> bool:
+    def Value(self) -> bool:
         return self.isChecked()
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setChecked(bool(value))
         self.blockSignals(False)

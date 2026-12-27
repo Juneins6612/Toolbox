@@ -1,7 +1,7 @@
-"""고르기 control - 후보 중 하나의 radio, combo. 후보 중 여럿의 check.
+"""후보에서 고르는 control - 하나는 라디오 버튼과 콤보박스, 여럿은 체크박스
 
-후보는 아무 값. 보이는 글자는 `str(후보)`, 값은 후보 그대로.
-None 이 오면 기본으로 돌아감 - 기본은 값(`default`) 또는 번호(`default_at`) 하나로 줌.
+- 후보는 모든 값 - 표시는 `str(후보)`, 값은 후보 그대로
+- `Set_value(None)` 은 기본값으로 - 기본값은 후보(`default`) 또는 그 번호(`default_at`)
 """
 
 from __future__ import annotations
@@ -19,14 +19,12 @@ from PySide6.QtWidgets import (
     QWidget,
 )
 
-__all__ = ["Choice_combo", "Choice_radio", "Choices_check"]
-
 
 def _index(options: list[Any], value: Any, owner: QWidget) -> int:
-    """후보 안 자리.
+    """후보의 번호
 
     Raises:
-        ValueError: 후보에 없는 값일 때.
+        ValueError: 후보에 없는 값
     """
     if value not in options:
         raise ValueError(f"{type(owner).__name__}: {value!r} not in options {options}")
@@ -34,10 +32,10 @@ def _index(options: list[Any], value: Any, owner: QWidget) -> int:
 
 
 def _at(options: list[Any], at: int, owner: QWidget) -> int:
-    """후보 번호 확인.
+    """범위를 검사한 번호
 
     Raises:
-        ValueError: 후보 밖 번호일 때.
+        ValueError: 범위 밖의 번호
     """
     if not 0 <= at < len(options):
         raise ValueError(f"{type(owner).__name__}: index {at} out of range - {len(options)} options")
@@ -46,10 +44,10 @@ def _at(options: list[Any], at: int, owner: QWidget) -> int:
 
 def _fallback_one(options: list[Any], default: Any, default_at: int | None,
                   owner: QWidget) -> int:
-    """하나 고르기의 기본 번호.
+    """하나를 고르는 control 의 기본 번호
 
     Raises:
-        ValueError: 기본을 둘 다 주거나 둘 다 안 줄 때, 후보 밖일 때.
+        ValueError: `default`, `default_at` 이 둘 다 있거나 없음, 후보 밖
     """
     if (default is None) == (default_at is None):
         raise ValueError(f"{type(owner).__name__}: give exactly one of default / default_at")
@@ -59,10 +57,10 @@ def _fallback_one(options: list[Any], default: Any, default_at: int | None,
 
 def _fallback_many(options: list[Any], default: list[Any] | None,
                    default_at: list[int] | None, owner: QWidget) -> set[int]:
-    """여럿 고르기의 기본 번호들. 둘 다 안 주면 안 고름.
+    """여럿을 고르는 control 의 기본 번호 - 둘 다 없으면 빈 집합
 
     Raises:
-        ValueError: 기본을 둘 다 줄 때, 후보 밖일 때.
+        ValueError: `default`, `default_at` 이 둘 다 있음, 후보 밖
     """
     if default is not None and default_at is not None:
         raise ValueError(f"{type(owner).__name__}: give at most one of default / default_at")
@@ -72,25 +70,25 @@ def _fallback_many(options: list[Any], default: list[Any] | None,
 
 
 class _Button_group(QWidget):
-    """후보마다 버튼 하나를 한 줄로. 사람의 고름은 `idClicked` 하나.
+    """후보마다 버튼 하나를 한 줄로 배치하는 부모
 
     Attributes:
-        value_changed: 새 값
+        value_changed: 바뀐 값
     """
 
     value_changed = Signal(object)
 
     def __init__(self, options: list[Any], button: type[QAbstractButton], exclusive: bool,
                  vertical: bool, parent: QWidget | None) -> None:
-        """Args:
-        options: 후보. 차례가 곧 보이는 차례.
-        button: 후보마다 지을 버튼 클래스.
-        exclusive: 하나만 눌리나.
-        vertical: 세로 줄. 거짓이면 가로.
-        parent: 부모 위젯.
+        """
+        Args:
+            options: 후보 - 표시하는 순서
+            button: 버튼 클래스
+            exclusive: 하나만 고를 수 있는지
+            vertical: 세로로 배치하는지
 
         Raises:
-            TypeError: `vertical` 이 bool 이 아닐 때.
+            TypeError: bool 이 아닌 `vertical`
         """
         if not isinstance(vertical, bool):
             raise TypeError(f"vertical must be bool - got {vertical!r}")
@@ -108,95 +106,95 @@ class _Button_group(QWidget):
         self._group.idClicked.connect(self._on_changed)
 
     def _on_changed(self, _id: int) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
     def _check(self, picked: set[int]) -> None:
-        """그 번호들만 누름. 버튼 신호는 안 씀 - `idClicked` 는 사람만 냄."""
+        """그 번호의 버튼만 선택 - `idClicked` 는 사용자의 클릭에만 발생"""
         for _a in range(len(self._options)):
             self._group.button(_a).setChecked(_a in picked)
 
 
-class Choice_radio(_Button_group):
-    """후보 중 하나 - 라디오 버튼 줄."""
+class Choice_Radio(_Button_group):
+    """후보 중 하나 - 라디오 버튼"""
 
     def __init__(self, options: list[Any], default: Any = None, default_at: int | None = None,
                  vertical: bool = False, parent: QWidget | None = None) -> None:
-        """Args:
-        options: 후보. 차례가 곧 보이는 차례.
-        default: 기본 후보. 처음 값, None 이 오면 돌아갈 값.
-        default_at: 기본 후보 번호. `default` 대신.
-        vertical: 세로 줄. 거짓이면 가로.
-        parent: 부모 위젯.
+        """
+        Args:
+            options: 후보 - 표시하는 순서
+            default: 기본값, 초기값
+            default_at: 기본값의 번호 - `default` 대신
+            vertical: 세로로 배치하는지
         """
         super().__init__(options, QRadioButton, True, vertical, parent)
         self._fallback = _fallback_one(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
 
-    def value(self) -> Any:
+    def Value(self) -> Any:
         return self._options[self._group.checkedId()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._check({self._fallback if value is None
                      else _index(self._options, value, self)})
 
 
-class Choices_check(_Button_group):
-    """후보 중 여럿 - 체크박스 줄. 값은 고른 후보, 후보 차례대로."""
+class Choices_Check(_Button_group):
+    """후보 중 여럿 - 체크박스, 값의 순서는 후보의 순서"""
 
     def __init__(self, options: list[Any], default: list[Any] | None = None,
                  default_at: list[int] | None = None, vertical: bool = False,
                  parent: QWidget | None = None) -> None:
-        """Args:
-        options: 후보. 차례가 곧 보이는 차례.
-        default: 기본 고른 후보들. 처음 값, None 이 오면 돌아갈 값. 둘 다 안 주면 안 고름.
-        default_at: 기본 고른 후보 번호들. `default` 대신.
-        vertical: 세로 줄. 거짓이면 가로.
-        parent: 부모 위젯.
+        """
+        Args:
+            options: 후보 - 표시하는 순서
+            default: 기본값, 초기값 - 없으면 아무것도 고르지 않음
+            default_at: 기본값의 번호 - `default` 대신
+            vertical: 세로로 배치하는지
         """
         super().__init__(options, QCheckBox, False, vertical, parent)
         self._fallback = _fallback_many(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
 
-    def value(self) -> list[Any]:
+    def Value(self) -> list[Any]:
         return [_o for _a, _o in enumerate(self._options)
                 if self._group.button(_a).isChecked()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self._check(self._fallback if value is None
                     else {_index(self._options, _v, self) for _v in value})
 
 
-class Choice_combo(QComboBox):
-    """후보 중 하나 - 펼침 목록.
+class Choice_Combo(QComboBox):
+    """후보 중 하나 - 콤보박스
 
     Attributes:
-        value_changed: 고른 후보
+        value_changed: 바뀐 값
     """
 
     value_changed = Signal(object)
 
     def __init__(self, options: list[Any], default: Any = None, default_at: int | None = None,
                  parent: QWidget | None = None) -> None:
-        """Args:
-        options: 후보. 차례가 곧 보이는 차례.
-        default: 기본 후보. 처음 값, None 이 오면 돌아갈 값.
-        default_at: 기본 후보 번호. `default` 대신.
-        parent: 부모 위젯.
+        """
+        Args:
+            options: 후보 - 표시하는 순서
+            default: 기본값, 초기값
+            default_at: 기본값의 번호 - `default` 대신
         """
         super().__init__(parent)
         self._options = list(options)
         self.addItems([str(_o) for _o in self._options])
         self._fallback = _fallback_one(self._options, default, default_at, self)
-        self.set_value(None)
+        self.Set_value(None)
         self.currentIndexChanged.connect(self._on_changed)
 
     def _on_changed(self, _at_: int) -> None:
-        self.value_changed.emit(self.value())
+        self.value_changed.emit(self.Value())
 
-    def value(self) -> Any:
+    def Value(self) -> Any:
         return self._options[self.currentIndex()]
 
-    def set_value(self, value) -> None:
+    def Set_value(self, value) -> None:
         self.blockSignals(True)
         self.setCurrentIndex(self._fallback if value is None
                              else _index(self._options, value, self))

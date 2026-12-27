@@ -1,17 +1,6 @@
-"""편집기 골격과 도구 계약 - 무엇을 편집하는지, 좌표계가 몇 차원인지 모름.
+"""편집기의 부모 `Editor_Base` 와 도구의 부모 `Draw_Tool`
 
-- 도구는 `Tool` 선언 - 툴바 버튼, 단축키, 배타 묶음을 선언에서 지음. 쓸 도구는 생성자의 `key` 목록, 비면 보기
-- 툴바, 옵션은 멤버 위젯 - 자리는 생성자 인자(`toolbar`, `options`). `None` 이면 안 놓음 - 멤버로 소비처가 놓음.
-  툴바가 왼쪽 · 오른쪽이면 버튼이 세로. 위 · 아래에 둘 다면 한 줄 - 툴바, 옵션 차례
-- 신호는 자료형 단위, 차원 `D` 를 가리지 않음 - 상자 `(2, D)`, 꼭짓점 `(N, D)` + 닫힘 · 반경, `picked` 좌표 `(D,)` + 토글.
-  모든 신호 끝에 표시 글자 - 도구 `key` 또는 고정 이름(`pick`, `lasso`)
-- 보기로 시작 - 고른 도구 없음. 툴바 맨 앞 보기 버튼(V)으로 돌아감. 도구가 없으면 보기 버튼도 없음
-- 데이터, 기하 정의(bbox, polygon), 되돌리기 이력은 받는 쪽이 듦 - 편집기는 신호만
-- 조준 - 대상이 바뀔 때만 진행 중 조작을 버림, 도구 선택은 둠. 대상은 영상 - 같은 영상의 객체만 바뀐 것은 바뀜 아님. 포커스가
-  옮겨진 것은 아무것도 안 지움
-- `setEnabled` - 편집만 막고 보기, 확대는 살림. 하나씩 고르기는 편집 아님, 여럿 묶기(Shift 토글, 올가미)는 막힘
-- 보기 상태의 좌클릭 - 안 끌었으면 `picked`, 끌었으면 지나온 점이 올가미. 끌었나는 캔버스가 판정
-- Esc - 진행 중 조작(올가미 포함)이 있으면 취소, 없으면 보기로
+편집 대상과 좌표의 차원 `D` 는 하위 클래스가 결정
 """
 
 from __future__ import annotations
@@ -31,70 +20,73 @@ from PySide6.QtWidgets import (
 
 from ._tool import Tool
 
-__all__ = ["Draw_tool", "Editor_base"]
 
+class Draw_Tool:
+    """포인터 조작을 처리하는 도구의 부모 - 결과는 편집기의 신호로 전달
 
-class Draw_tool:
-    """도구 하나 - 선언한 버튼들 + 포인터 상호작용 + 자기 미리보기. 실제 도구는 raster 안에서 상속.
-
-    진행 중 상호작용 상태만 듦 - 데이터는 받는 쪽.
+    진행 중인 조작의 상태만 보관 - 편집 결과는 보관하지 않음
     """
 
-    #: 이 도구가 선언하는 버튼들.
+    #: 이 클래스가 처리하는 도구 - 하나마다 툴바 버튼 하나
     TOOLS: tuple[Tool, ...] = ()
 
-    def __init__(self, editor: Editor_base) -> None:
-        """Args:
-        editor: 이 도구를 든 편집기 - 신호, 캔버스를 여기서 씀.
+    def __init__(self, editor: Editor_Base) -> None:
+        """
+        Args:
+            editor: 이 도구를 가진 편집기
         """
         self._e = editor
 
-    def press(self, point: tuple[float, ...]) -> None:
-        """좌클릭. `point` 는 캔버스 좌표 `(D,)`."""
+    def Press(self, point: tuple[float, ...]) -> None:
+        """좌클릭 - `point` 는 캔버스 좌표 `(D,)`"""
 
-    def move(self, point: tuple[float, ...]) -> None:
-        """포인터 이동."""
+    def Move(self, point: tuple[float, ...]) -> None:
+        """포인터 이동 - 누르지 않은 동안에도 호출"""
 
-    def release(self, point: tuple[float, ...]) -> None:
-        """좌클릭 해제."""
+    def Release(self, point: tuple[float, ...]) -> None:
+        """좌클릭 해제"""
 
-    def right(self, point: tuple[float, ...]) -> None:
-        """우클릭."""
+    def Right(self, point: tuple[float, ...]) -> None:
+        """우클릭"""
 
-    def clear_transient(self) -> None:
-        """진행 중 조작(그리던 도형, 미리보기)을 버림."""
+    def Clear_transient(self) -> None:
+        """진행 중인 조작과 미리보기를 취소"""
 
-    def busy(self) -> bool:
-        """진행 중 조작이 있나 - Esc 가 취소할지 보기로 갈지 가름."""
+    def Busy(self) -> bool:
+        """진행 중인 조작이 있는지"""
         return False
 
-    def build_options(self, row: QHBoxLayout) -> None:
-        """옵션 위젯을 얹음 (굵기 등). 이 도구가 고른 동안만 보임."""
+    def Build_options(self, row: QHBoxLayout) -> None:
+        """옵션 위젯을 `row` 에 추가 - 이 도구를 선택한 동안만 표시"""
 
 
-class Editor_base(QWidget):
-    """편집기 골격. 서브클래스(raster)가 캔버스와 도구 종류를 줌.
+class Editor_Base(QWidget):
+    """편집기의 부모 - 캔버스와 도구의 종류는 하위 클래스가 지정
+
+    - 조작의 결과를 신호로만 알림 - 편집 결과와 되돌리기는 받는 쪽이 관리
+    - 보기 상태는 선택한 도구가 없는 상태 - 처음과 `Set_view` 뒤
+    - 신호의 마지막 인자는 출처 - 도구의 `key` 또는 `PICK`, `LASSO`
 
     Attributes:
-        box: 상자 `(2, D)` - 최소 꼭짓점, 최대 꼭짓점, 표시.
-        vertices: 꼭짓점 `(N, D)`, 닫힘, 반경, 표시.
-        picked: 좌표 `(D,)`, 토글, 표시(`pick`) - 보기의 좌클릭. 토글은 Shift - 선택에 없으면 추가, 있으면 제외.
-            무엇을 고를지, 선택이 무엇인지는 받는 쪽.
-        toolbar: 도구 버튼 위젯.
-        options: 지금 도구의 옵션 위젯.
+        box: 상자 - `((2, D) 배열, 출처)`, 배열은 최소와 최대 꼭짓점
+        vertices: 도형이나 획 - `((N, D) 배열, 닫힌 도형인지, 반경, 출처)`
+        picked: 보기 상태의 클릭 - `((D,) 좌표, Shift 를 눌렀는지, 출처)`,
+            Shift 는 선택에 추가하거나 제외하라는 뜻
+        toolbar: 도구 버튼의 위젯 - 밖에서 배치할 때 사용
+        options: 선택한 도구의 옵션 위젯 - 밖에서 배치할 때 사용
     """
 
-    #: 툴바, 옵션이 갈 수 있는 자리.
+    #: 툴바와 옵션을 배치할 수 있는 위치
     TOOLBAR_AT = ("top", "bottom", "left", "right")
     OPTIONS_AT = ("top", "bottom")
 
-    #: 서브클래스가 가진 도구 종류.
-    TOOL_TYPES: tuple[type[Draw_tool], ...] = ()
+    #: 사용할 수 있는 도구 클래스 - 하위 클래스가 지정
+    TOOL_TYPES: tuple[type[Draw_Tool], ...] = ()
 
-    #: 도구 아닌 손짓의 표시.
+    #: 보기 상태에서 발생한 신호의 출처
     PICK, LASSO = "pick", "lasso"
 
-    #: 보기 버튼 - 도구가 아님. 고른 도구를 풂.
+    #: 보기 상태로 돌아가는 버튼 - 도구가 하나라도 있을 때만 표시
     VIEW = Tool("view", "", "👁", "보기", "V", "고르기 - 클릭은 하나, 끌면 올가미")
 
     box      = Signal(object, str)
@@ -103,15 +95,15 @@ class Editor_base(QWidget):
 
     def __init__(self, canvas: QWidget, tools: list[str], toolbar: str | None = "top",
                  options: str | None = "top", parent: QWidget | None = None) -> None:
-        """Args:
-        canvas: 보이는 캔버스. 포인터 신호는 서브클래스가 `_press` 등에 이음.
-        tools: 쓸 도구 `key` 목록. 비면 보기.
-        toolbar: 툴바 자리 - `TOOLBAR_AT` 하나, `None` 이면 안 놓음.
-        options: 옵션 자리 - `OPTIONS_AT` 하나, `None` 이면 안 놓음.
-        parent: 부모 위젯.
+        """
+        Args:
+            canvas: 캔버스 - 포인터 신호는 하위 클래스가 `_press` 등에 연결
+            tools: 사용할 도구의 `key` - 비면 보기 전용
+            toolbar: 툴바의 위치 - `TOOLBAR_AT` 중 하나, None 이면 배치하지 않음
+            options: 옵션의 위치 - `OPTIONS_AT` 중 하나, None 이면 배치하지 않음
 
         Raises:
-            ValueError: `TOOL_TYPES` 에 없는 `key` 일 때, `key` 가 겹칠 때, 모르는 자리일 때.
+            ValueError: 모르거나 중복된 도구의 `key`, 모르는 위치
         """
         if toolbar is not None and toolbar not in self.TOOLBAR_AT:
             raise ValueError(f"toolbar must be one of {self.TOOLBAR_AT} or None - got {toolbar!r}")
@@ -121,11 +113,11 @@ class Editor_base(QWidget):
         self.canvas = canvas
         self._editable = True
         self._key: Any = None
-        self._lasso: list[tuple[float, ...]] | None = None   # 보기에서 누른 뒤 지나온 점
+        self._lasso: list[tuple[float, ...]] | None = None   # 보기 상태에서 누른 뒤의 경로
         self._current: str = ""
-        self._tools: dict[str, Draw_tool] = {}         # key -> 그 버튼을 선언한 도구
+        self._tools: dict[str, Draw_Tool] = {}         # `key` -> 처리하는 도구
         self._declared: dict[str, Tool] = {}
-        self._option_box: dict[int, QWidget] = {}       # 도구 id -> 옵션 묶음
+        self._option_box: dict[int, QWidget] = {}       # 도구의 `id()` -> 옵션 위젯
 
         _known = {_t.key: _type for _type in self.TOOL_TYPES for _t in _type.TOOLS}
         _unknown = [_k for _k in tools if _k not in _known]
@@ -133,10 +125,11 @@ class Editor_base(QWidget):
             raise ValueError(f"unknown tools {_unknown} - known {list(_known)}")
         if len(set(tools)) != len(tools):
             raise ValueError(f"duplicate tool keys - {tools}")
-        _made: dict[type, Draw_tool] = {}
+        _made: dict[type, Draw_Tool] = {}
         for _k in tools:
             _type = _known[_k]
-            if _type not in _made:                      # setdefault 는 있어도 새로 지음 - 단축키, 층이 겹침
+            # `setdefault` 금지 - 매번 생성되어 단축키가 중복됨
+            if _type not in _made:
                 _made[_type] = _type(self)
             self._tools[_k] = _made[_type]
             self._declared[_k] = next(_t for _t in _type.TOOLS if _t.key == _k)
@@ -149,9 +142,9 @@ class Editor_base(QWidget):
         _esc.activated.connect(self._escape)
         self._sync()
 
-    # ── 짓기 ──────────────────────────────────────────────────────────────────
+    # ── 생성, 배치 ────────────────────────────────────────────────────────────
     def _place(self, toolbar: str | None, options: str | None) -> None:
-        """위 줄, 가운데(왼쪽, 캔버스, 오른쪽), 아래 줄. 위 · 아래 줄은 툴바, 옵션 차례."""
+        """캔버스 둘레에 툴바와 옵션을 배치 - 같은 위치면 한 줄에 툴바, 옵션 순서"""
         _lay = QVBoxLayout(self)
         _lay.setContentsMargins(0, 0, 0, 0)
         for _side in ("top", "middle", "bottom"):
@@ -174,20 +167,20 @@ class Editor_base(QWidget):
                 _lay.addLayout(_line)
 
     def _build_toolbar(self, tools: list[str], vertical: bool) -> QWidget:
-        """선언 -> 버튼 줄. 맨 앞에 보기 버튼 - 도구가 없으면 없음.
+        """보기 버튼과 도구 버튼, 단축키를 생성
 
-        고른 것 하나만 눌림 - `_sync` 가 맞춤. Qt 배타 묶음은 눌린 버튼을 코드로 못 풀어 안 씀.
+        `QButtonGroup` 의 exclusive 사용 금지 - 눌린 버튼을 코드로 해제할 수 없음
         """
         _bar = QWidget()
         _lay = QVBoxLayout(_bar) if vertical else QHBoxLayout(_bar)
         _lay.setContentsMargins(0, 0, 0, 0)
         self._buttons: dict[str, QToolButton] = {}
-        _entries = [(self.VIEW, self.set_view)] if tools else []
-        _entries += [(self._declared[_k], lambda k=_k: self.set_tool(k)) for _k in tools]
+        _entries = [(self.VIEW, self.Set_view)] if tools else []
+        _entries += [(self._declared[_k], lambda k=_k: self.Set_tool(k)) for _k in tools]
         for _t, _slot in _entries:
             _b = QToolButton()
             _b.setText(_t.icon)
-            _b.setToolTip(_t.tooltip())
+            _b.setToolTip(_t.Tooltip())
             _b.setCheckable(True)
             _b.clicked.connect(lambda _c=False, s=_slot: s())
             _lay.addWidget(_b)
@@ -200,7 +193,7 @@ class Editor_base(QWidget):
         return _bar
 
     def _build_options(self, tools) -> QWidget:
-        """도구마다 옵션 묶음 하나 - 지금 도구의 것만 보임."""
+        """도구마다 옵션 위젯을 하나씩 생성"""
         _host = QWidget()
         _lay = QHBoxLayout(_host)
         _lay.setContentsMargins(0, 0, 0, 0)
@@ -208,22 +201,22 @@ class Editor_base(QWidget):
             _box = QWidget()
             _row = QHBoxLayout(_box)
             _row.setContentsMargins(0, 0, 0, 0)
-            _tool.build_options(_row)
+            _tool.Build_options(_row)
             _lay.addWidget(_box)
             self._option_box[id(_tool)] = _box
         _lay.addStretch(1)
         return _host
 
     # ── 도구 ──────────────────────────────────────────────────────────────────
-    def tool(self) -> str:
-        """지금 도구 `key`. 보기면 빈 글자."""
+    def Tool(self) -> str:
+        """선택한 도구의 `key` - 보기 상태면 빈 문자열"""
         return self._current
 
-    def set_tool(self, key: str) -> None:
-        """도구를 고름. 그리던 것은 버림 - 도구가 바뀌면 뜻을 잃음.
+    def Set_tool(self, key: str) -> None:
+        """도구를 선택 - 진행 중인 조작은 취소
 
         Raises:
-            ValueError: 쓰지 않는 도구일 때.
+            ValueError: 생성할 때 `tools` 로 받지 않은 `key`
         """
         if key not in self._tools:
             raise ValueError(f"tool not in use {key!r} - in use {list(self._tools)}")
@@ -231,29 +224,36 @@ class Editor_base(QWidget):
         self._current = key
         self._sync()
 
-    def set_view(self) -> None:
-        """보기로 - 고른 도구를 풂. 그리던 것은 버림."""
+    def Set_view(self) -> None:
+        """보기 상태로 변경 - 진행 중인 조작은 취소"""
         self._clear()
         self._current = ""
         self._sync()
 
     def _escape(self) -> None:
-        """Esc - 진행 중 조작이 있으면 취소, 없으면 보기로."""
-        if self._lasso is not None or any(_t.busy() for _t in set(self._tools.values())):
+        """진행 중인 조작이 있으면 취소, 없으면 보기 상태로 변경"""
+        if self._lasso is not None or any(_t.Busy() for _t in set(self._tools.values())):
             self._clear()
         else:
-            self.set_view()
+            self.Set_view()
 
-    # ── 조준 ──────────────────────────────────────────────────────────────────
-    def aim(self, key: Any) -> None:
-        """편집 대상을 알림. `key` 가 바뀔 때만 진행 중 조작을 버림 - 도구 선택은 둠."""
+    # ── 편집 대상 ─────────────────────────────────────────────────────────────
+    def Aim(self, key: Any) -> None:
+        """편집 대상을 지정 - 대상이 바뀌면 진행 중인 조작을 취소, 도구는 유지
+
+        Args:
+            key: 편집 대상(영상 등)의 식별자 - 이전 값과 비교만 함
+        """
         if key != self._key:
             self._clear()
         self._key = key
 
     # ── 잠금 ──────────────────────────────────────────────────────────────────
     def setEnabled(self, on: bool) -> None:
-        """편집만 막고 보기, 확대는 살림 - 캔버스는 안 끔. page 의 guard 가 부름."""
+        """편집만 허용하거나 금지 - 캔버스는 항상 활성 상태
+
+        금지한 동안에도 확대, 이동, 하나를 고르는 클릭은 가능 - Shift 클릭과 올가미는 금지
+        """
         self._editable = bool(on)
         if not self._editable:
             self._clear()
@@ -262,35 +262,40 @@ class Editor_base(QWidget):
     def isEnabled(self) -> bool:
         return self._editable
 
-    # ── 포인터 - 서브클래스가 캔버스 신호를 이리로 ─────────────────────────────────
+    # ── 포인터 - 하위 클래스가 캔버스의 신호를 연결 ───────────────────────────
     def _press(self, point: tuple[float, ...]) -> None:
         _tool = self._active()
         if _tool is not None:
-            _tool.press(point)
+            _tool.Press(point)
             return
         self._lasso = [point]
 
     def _move(self, point: tuple[float, ...]) -> None:
         _tool = self._active()
         if _tool is not None:
-            _tool.move(point)
+            _tool.Move(point)
         elif self._lasso is not None:
             self._lasso.append(point)
             if self._editable:
                 self._show_lasso(self._lasso)
 
     def _release(self, point: tuple[float, ...], dragged: bool) -> None:
-        """좌클릭 해제. `dragged` 는 캔버스가 판정 - 누른 자리에서 끌기 거리 이상 움직였나."""
+        """좌클릭 해제 - 보기 상태면 클릭은 `picked`, 드래그는 올가미로 `vertices`
+
+        Args:
+            point: 캔버스 좌표
+            dragged: 드래그인지 - 캔버스가 판정
+        """
         _tool = self._active()
         if _tool is not None:
-            _tool.release(point)
+            _tool.Release(point)
             return
         _path, self._lasso = self._lasso, None
         self._show_lasso(None)
         if _path is None:
-            return                                      # 누른 것이 없음 - Esc 로 취소됨 등
+            return                                      # Esc 등으로 이미 취소됨
         if dragged:
-            if self._editable:                          # 여럿 묶기는 편집 - 잠근 동안 막힘
+            if self._editable:                          # 올가미는 편집을 허용할 때만
                 self.vertices.emit(np.asarray(_path + [point], dtype=float), True, 0.0, self.LASSO)
             return
         _toggle = bool(QApplication.keyboardModifiers() & Qt.KeyboardModifier.ShiftModifier)
@@ -301,27 +306,27 @@ class Editor_base(QWidget):
     def _right(self, point: tuple[float, ...]) -> None:
         _tool = self._active()
         if _tool is not None:
-            _tool.right(point)
+            _tool.Right(point)
 
-    # ── 안 ────────────────────────────────────────────────────────────────────
-    def _active(self) -> Draw_tool | None:
-        """포인터를 받을 도구. 보기거나 잠겼으면 None."""
+    # ── 상태 ──────────────────────────────────────────────────────────────────
+    def _active(self) -> Draw_Tool | None:
+        """포인터를 처리할 도구 - 보기 상태이거나 편집을 금지했으면 None"""
         if not self._editable or not self._current:
             return None
         return self._tools[self._current]
 
     def _clear(self) -> None:
-        """진행 중 조작을 버림 - 도구의 것, 올가미."""
+        """진행 중인 조작을 모두 취소 - 도구와 올가미"""
         self._lasso = None
         self._show_lasso(None)
         for _tool in set(self._tools.values()):
-            _tool.clear_transient()
+            _tool.Clear_transient()
 
     def _show_lasso(self, points: list[tuple[float, ...]] | None) -> None:
-        """끄는 동안 올가미 경로를 보임. None 이면 지움. 골격은 차원을 몰라 못 그림 - 서브클래스가."""
+        """올가미의 경로를 표시 - None 이면 제거, 그리기는 하위 클래스가 정의"""
 
     def _sync(self) -> None:
-        """버튼, 옵션, 캔버스 포인터를 지금 상태에 맞춤."""
+        """툴바와 옵션을 현재 상태에 맞춤"""
         self.toolbar.setEnabled(self._editable)
         self.options.setEnabled(self._editable)
         for _k, _b in self._buttons.items():

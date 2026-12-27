@@ -1,0 +1,44 @@
+# 선언의 실패 - key 가 경우의 이름, 값이 창 하나. 위젯은 만들지 않음
+
+# 선언에 없는 field, 자료형
+window_object_type: {object_type: qt_QLabel}
+window_place: {place: {stretch: 1}}
+unknown_field: {size: 1}
+title_type: {title: 1}
+args_type:
+  layout: qt_QVBoxLayout
+  items: {a: {object_type: qt_QLabel, args: [1]}}
+item_layout:
+  layout: qt_QVBoxLayout
+  items: {a: {object_type: qt_QVBoxLayout, layout: qt_QVBoxLayout}}
+item_link:
+  layout: qt_QVBoxLayout
+  items: {a: {object_type: qt_QVBoxLayout, link: {p: {object_type: Pick_Popup}}}}
+link_items:
+  link: {a: {object_type: Pick_Popup, items: {b: {object_type: qt_QLabel}}}}
+action_unknown_field:
+  layout: qt_QVBoxLayout
+  action: {menu: {a: {size: 1}}}
+
+# 나머지 규칙
+items_without_layout:
+  items: {a: {object_type: qt_QVBoxLayout}}
+no_object_type:
+  layout: qt_QVBoxLayout
+  items: {a: {args: {}}}
+inner_no_object_type:
+  layout: qt_QVBoxLayout
+  items: {a: {object_type: qt_QVBoxLayout, items: {b: {args: {}}}}}
+link_no_object_type:
+  link: {a: {title: x}}
+leading_underscore:
+  layout: qt_QVBoxLayout
+  items: {_x: {object_type: qt_QVBoxLayout}}
+link_key:
+  link: {a-b: {object_type: Pick_Popup}}
+unknown_place:
+  layout: qt_QVBoxLayout
+  action: {tool: {}}
+submenu_args:
+  layout: qt_QVBoxLayout
+  action: {menu: {a: {args: {x: 1}, items: {b: {}}}}}

@@ -1,0 +1,63 @@
+# 조립의 실패 - key 가 경우의 이름, 값이 창 하나. 선언의 실패는 `config_bad.yaml`
+
+# 창
+layout_not_a_layout: {layout: qt_QLabel}
+component_under_root:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QLabel}}
+
+# 선언의 실패도 `Fill` 에서 발생 - 종류마다 하나씩
+unknown_field: {layout: qt_QVBoxLayout, size: 1}
+leading_underscore:
+  layout: qt_QVBoxLayout
+  items: {_x: {object_type: qt_QVBoxLayout}}
+
+# 부품
+unregistered:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: Nothing}}
+not_in_pyside:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_Nothing}}
+parent_in_args:
+  layout: qt_QVBoxLayout
+  items:
+    part:
+      object_type: qt_QVBoxLayout
+      items: {inner: {object_type: qt_QLabel, args: {parent: null}}}
+constructor_args:
+  layout: qt_QVBoxLayout
+  items:
+    part:
+      object_type: qt_QVBoxLayout
+      items: {inner: {object_type: qt_QLabel, args: {nope: 1}}}
+names_method:
+  layout: qt_QVBoxLayout
+  items: {Find: {object_type: qt_QVBoxLayout}}
+items_on_leaf:
+  layout: qt_QVBoxLayout
+  items:
+    part:
+      object_type: qt_QVBoxLayout
+      items:
+        inner: {object_type: qt_QLabel, items: {x: {object_type: qt_QLabel}}}
+
+# link
+link_not_a_page:
+  link: {p: {object_type: qt_QDialog}}
+link_frame:
+  link: {p: {object_type: Popup}}
+
+# action
+duplicate_action:
+  layout: qt_QVBoxLayout
+  action: {menu: {a: {}}, context: {a: {}}}
+menu_bar_without_layout:
+  layout: qt_QVBoxLayout
+  items: {part: {object_type: qt_QSplitter, action: {menu: {a: {}}}}}
+
+# style
+selector_key_and_class:
+  layout: qt_QVBoxLayout
+  items: {Section: {object_type: qt_QVBoxLayout}}
+  style: {Section: {color: red}}

@@ -1,27 +1,21 @@
-"""도구 선언 - 편집기가 할 수 있는 것을 데이터로 적음.
-
-툴바 버튼, 단축키, 배타 묶음은 이 선언을 읽어서 지음 - 도구를 하나 더하면 셋이 함께 따라옴.
-`group` 이 배타 축. 축이 몇 개인지는 편집기마다 다름.
-"""
+"""도구의 선언 `Tool` - 편집기가 툴바 버튼, 툴팁, 단축키를 만드는 데 사용"""
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 
-__all__ = ["Tool"]
-
 
 @dataclass(frozen=True)
 class Tool:
-    """도구 하나.
+    """도구 하나의 선언
 
     Attributes:
-        key: 식별자 (`brush`, `box` 등).
-        group: 배타 묶음 - 같은 묶음에서는 한 번에 하나만 고름.
-        icon: 툴바 버튼에 보일 글자.
-        label: 사람이 읽는 이름 - 툴팁 제목.
-        shortcut: 단축키 (`B` 등). 없으면 빈 글자.
-        tip: 툴팁 본문 - 이 도구가 하는 일.
+        key: 식별자 - `brush`, `box` 등
+        group: 그룹 이름 - 현재는 동작에 영향 없음, 그룹과 무관하게 도구는 하나만 선택
+        icon: 툴바 버튼의 문자열
+        label: 표시용 이름 - 툴팁의 제목
+        shortcut: 단축키 - 빈 문자열이면 없음
+        tip: 툴팁의 본문
     """
 
     key:      str
@@ -31,7 +25,7 @@ class Tool:
     shortcut: str = ""
     tip:      str = ""
 
-    def tooltip(self) -> str:
-        """툴바 버튼의 툴팁 - 단축키를 함께."""
+    def Tooltip(self) -> str:
+        """툴바 버튼의 툴팁 - 이름, 본문, 단축키"""
         _body = f"{self.label} - {self.tip}" if self.tip else self.label
         return f"{_body}  [{self.shortcut}]" if self.shortcut else _body

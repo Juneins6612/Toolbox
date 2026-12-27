@@ -1,52 +1,45 @@
-"""component - 기능 단위 등록표. 키는 클래스 이름.
+"""이름 -> 클래스의 표 둘 - 창 안에 놓는 부품 `COMPONENTS`, popup page `PAGES`
 
-여기서 component 를 전부 불러 표를 만듦 - 목록이 한 곳에 보이고, import 부수 효과에 안 기댐.
-UI 객체로 쓰는 것만 올림 - 골격(`Editor_base`), 도구, 층, model 은 안 올림.
-표는 python_toolbox `Registry` - `QWidget` 하위 클래스만. 소비처가 만든 component 도 `register` 로 올림.
-검사는 등록 시점 - 이름이 겹치면 실패. 없는 이름을 찾으면(`REGISTRY.Get`) 실패, 기본으로 안 물러남.
+- 바로 아래 파일은 기본 구조 - 창 `Main`, `Popup`, 자식을 받는 부품의 부모 `Adapter`
+- 폴더는 창 안에 놓는 부품의 범주 - 배치(`layout/`), 값(`control/`), 보기(`view/`), 편집(`editor/`)
+- `COMPONENTS` 는 여기서 부품을 모두 import 해 만듦 - 각 파일이 스스로 등록하지 않음
+- 부모 클래스(`Editor_Base`), 도구, 층, model 은 `COMPONENTS` 에 없음
+- 소비처의 부품은 `COMPONENTS[이름] = 클래스` 로 추가 - 같은 이름은 교체
+- 색은 palette 의 역할로만 지정, 상태는 Qt 속성으로 제공 - 구체적인 값은 style 이 결정
+- 부품 안에서 쓰는 다른 부품은 비공개 멤버
 """
 
 from __future__ import annotations
 
 from PySide6.QtWidgets import QWidget
-from python_toolbox.registry import Registry
 
-from .control._bool import Bool_check, Bool_toggle
-from .control._choice import Choice_combo, Choice_radio, Choices_check
-from .control._number import Float_slider, Float_spin, Int_slider, Int_spin
+from .control._bool import Bool_Check, Bool_Toggle
+from .control._choice import Choice_Combo, Choice_Radio, Choices_Check
+from .control._group import Control_Group
+from .control._number import Float_Slider, Float_Spin, Int_Slider, Int_Spin
 from .control._readout import Readout
-from .control._text import List_text, Path_text, Paths_text, Str_text
-from .editor.raster._editor import Raster_editor
-from .form._line import Line
+from .control._text import List_Text, Path_Text, Paths_Text, Str_Text
+from .editor.raster._editor import Raster_Editor
 from .layout._head import Head
+from .layout._line import Line
 from .layout._section import Section
-from .progress._bar import Progress_bar
-from .table._view import Table_view
-from .tree._view import Tree_view
+from .popup import Popup
+from .view._progress import Progress_Bar
+from .view.table._view import Table_View
+from .view.tree._view import Tree_View
 
-__all__ = ["REGISTRY", "register"]
+#: 이름 -> popup page 클래스. 그 page 의 모듈이 import 때 추가 - 같은 이름은 교체
+PAGES: dict[str, type[Popup]] = {}
 
-#: 등록표 - 클래스 이름 -> 클래스.
-REGISTRY: Registry[type[QWidget]] = Registry("component", QWidget)
-
-
-def register(cls: type) -> type:
-    """component 클래스를 클래스 이름 그대로 올림. 데코레이터로도 씀.
-
-    `REGISTRY.Register_module()` 을 이름 없이 부르면 key 가 소문자 - config 가 못 찾음.
-
-    Raises:
-        TypeError: `QWidget` 하위 클래스가 아닐 때.
-        KeyError: 이미 있는 이름일 때.
-    """
-    return REGISTRY.Register_module(getattr(cls, "__name__", None))(cls)
-
-
-for _cls in (Bool_check, Bool_toggle,
-             Int_spin, Float_spin, Int_slider, Float_slider,
-             Str_text, List_text, Path_text, Paths_text,
-             Choice_combo, Choice_radio, Choices_check,
-             Readout,
-             Table_view, Tree_view, Progress_bar, Raster_editor,
-             Line, Head, Section):
-    register(_cls)
+#: 이름 -> 부품 클래스 - ui_toolbox 의 것은 이름이 클래스 이름
+COMPONENTS: dict[str, type[QWidget]] = {
+    _cls.__name__: _cls for _cls in (
+        Bool_Check, Bool_Toggle,
+        Int_Spin, Float_Spin, Int_Slider, Float_Slider,
+        Str_Text, List_Text, Path_Text, Paths_Text,
+        Choice_Combo, Choice_Radio, Choices_Check,
+        Readout, Control_Group,
+        Table_View, Tree_View, Progress_Bar, Raster_Editor,
+        Line, Head, Section
+    )
+}
