@@ -11,6 +11,7 @@
 .env.*
 .secret
 .secrets
+.ssh/
 
 # 로컬 문서
 TODO.md

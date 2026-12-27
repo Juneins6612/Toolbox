@@ -1,15 +1,17 @@
 [build-system]
-requires = ["setuptools>=61.0", "wheel"]
+requires = ["setuptools>=77.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "ui_toolbox"
-version = "0.2.0"
+version = "1.0.0"
 authors = [
   { name="Choi_keonghun & Jun_eins", email="dev.gyounghun6612@gmail.com" },
 ]
 description = "Domain-free Qt widgets and their contracts, built on PySide6."
 readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -20,7 +22,7 @@ classifiers = [
 dependencies = [
     "PySide6",
     "numpy",
-    "python_toolbox @ git+https://github.com/DXR-keonghun6612/ToolBox.git@HUB#subdirectory=python_toolbox",
+    "python_toolbox @ git+https://github.com/Juneins6612/Toolbox.git@HUB#subdirectory=python_toolbox",
 ]
 
 [project.optional-dependencies]
@@ -40,5 +42,8 @@ include = ["ui_toolbox*"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 
+[tool.hub.requires]
+python_toolbox = ">=1.0.0,<2.0.0"
+
 [project.urls]
-"Homepage" = "https://github.com/DXR-keonghun6612/ToolBox/tree/HUB/ui_toolbox"
+"Homepage" = "https://github.com/Juneins6612/Toolbox/tree/ui_toolbox"
