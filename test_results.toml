@@ -7,3 +7,11 @@ summary = "7 passed in 4.25s"
 tested = "2026-12-28"
 depends = {  }
 tree = "dc65f52fbd58f515d5dfef834a6e49dcd91665cd"
+
+[ui_toolbox]
+version = "1.0.0"
+passed = true
+summary = "27 passed in 2.61s"
+tested = "2026-12-28"
+depends = { python_toolbox = "1.0.0" }
+tree = "a9403d63717a7518483c8655d5edb890325de15e"
