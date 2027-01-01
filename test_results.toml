@@ -1,17 +1,17 @@
 # `.utils/tester.py` 가 작성 - 직접 수정 금지
 
 [python_toolbox]
-version = "1.0.0"
+version = "1.0.1"
 passed = true
-summary = "7 passed in 4.25s"
-tested = "2026-12-28"
+summary = "7 passed in 4.37s"
+tested = "2027-01-01"
 depends = {  }
-tree = "dc65f52fbd58f515d5dfef834a6e49dcd91665cd"
+tree = "60bae534494662f6decd56d5d72b4d6485fe33ed"
 
 [ui_toolbox]
-version = "1.0.0"
+version = "1.0.1"
 passed = true
-summary = "27 passed in 2.61s"
-tested = "2026-12-28"
-depends = { python_toolbox = "1.0.0" }
-tree = "a9403d63717a7518483c8655d5edb890325de15e"
+summary = "27 passed in 2.14s"
+tested = "2027-01-01"
+depends = { python_toolbox = "1.0.1" }
+tree = "06a16a222890937582cfb1ea1c6bac5178e0df4c"
