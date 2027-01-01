@@ -1,4 +1,4 @@
-"""표준 logging 의 기록을 파일로 - 다른 모듈을 모름
+"""표준 logging 의 기록을 파일로
 
 기록하는 쪽은 `logging.getLogger(이름)` 만 사용
 """

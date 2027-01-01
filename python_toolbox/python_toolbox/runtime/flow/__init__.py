@@ -1,27 +1,6 @@
 """입력마다 job 을 실행하는 `Run` - 로그, 중단, 실패 처리. job 의 내용은 모름
 
 `job`, `error`, `worker` 의 공개 이름도 여기서 import
-
-소비처의 기본 구조 - 구현은 `Config` 와 `Base_Job` 의 하위 클래스, 나머지는 그대로 사용
-
-    if __name__ == "__main__":
-        # 설정 - 기본값, 파일, CLI 인자의 차례로 override
-        meta = Meta(Whole_Config().To_dict())
-        meta.Load("config.yaml")
-        meta.Override(sys.argv[1:])
-        config = Whole_Config(**meta.Get())
-        # job - 하위부터 만들어 상위에 넘김
-        job = Whole(
-            Double(**config.first.Get_arg()), Double(**config.second.Get_arg())
-        )
-        Run(job, "result", {"a": 1, "b": 2})
-
-백그라운드 실행 - 마지막 줄 대신. 실패는 `result()` 를 부를 때 발생
-
-        stop = Stop_signal()
-        future = ThreadPoolExecutor(1).submit(
-            Run, job, "result", {"a": 1, "b": 2}, stop=stop
-        )
 """
 from __future__ import annotations
 

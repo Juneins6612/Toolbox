@@ -4,7 +4,9 @@
 
 ## 구조
 
-- 세 층 - 공용(최상위 파일) <- 파일 입출력(`file/`) <- 실행 중에 쓰는 구조(`runtime/`)
+- 공용(최상위 파일) 위에 서로 모르는 둘
+  - 데이터 : `file/` <- `runtime/meta/` <- `runtime/node/`
+  - 실행 : `runtime/flow/`
 - 화살표는 import - 왼쪽은 오른쪽을 모름. 다른 화살표로 이어지는 import 는 생략
 
 ```mermaid
@@ -47,16 +49,12 @@ graph RL
     server --> system
 ```
 
-- 소비처 둘 이상이 쓰는 기능만 포함
 - 공개 이름은 `__all__` 의 목록, 없으면 `_` 로 시작하지 않는 이름
-- 최상위 파일은 다른 모듈을 모르는 것만
 - `runtime/`, `runtime/meta/`, `runtime/node/` 는 `__init__.py` 없이 모듈 경로로 import
-- `flow/` 는 `meta/`, `node/` 와 서로 모름
 - 데이터는 세 단계 - 위 단계는 아래 단계만 앎, 파일에는 기초 값만 기록
   - 기초 : `str`, 숫자, `bool`, `None` 과 그것들의 `list`, `dict` - `file/`
   - 객체 : `Path`, 시각처럼 Python 이나 설치한 모듈이 제공하는 객체 - `meta/`
   - 노드 : 앞의 둘을 묶어 선언한 구조 - `node/`
-- 값 변환은 `meta/` 가, 어느 타입으로 바꿀지는 선언을 아는 노드가 - `file/` 은 검사만
 
 ## 기반
 

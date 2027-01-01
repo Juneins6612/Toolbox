@@ -1,4 +1,4 @@
-"""Python 버전, OS 의 차이를 감춘 공통 기능 - 다른 모듈을 모름"""
+"""Python 버전, OS 의 차이를 감춘 공통 기능"""
 from __future__ import annotations
 
 import os

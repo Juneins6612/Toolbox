@@ -10,7 +10,7 @@ class Base_Job:
 
     `workspace`
     - 작업에 딸린 모든 것의 기준 폴더 - 결과, 필요하면 함께 쓰는 값
-    - 부르는 쪽이 정해 넘김 - job 은 그 위의 폴더를 모름
+    - 부르는 쪽이 정해 넘김 - 밖의 파일이 필요하면 경로를 입력으로 받음
     - 안의 배치는 job 이 정함 - `workspace / <경로값> / <key>`, 폴더도 job 이 만듦
     - 다른 실행과 같은 자리를 쓸 수 있으면 완성한 경로에 `File_Lock`
 
@@ -42,8 +42,6 @@ class Base_Job:
 
     def Work(self, workspace: Path, *arg: Any, **kwarg: Any) -> Any:
         """입력 하나의 처리 - 하위 클래스가 정의
-
-        결과를 대표하는 파일은 마지막에 쓰기 - 파일의 존재가 완료의 표시
 
         Args:
             workspace: 작업의 기준 폴더 - 아직 없을 수 있음
