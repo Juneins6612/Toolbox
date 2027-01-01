@@ -213,3 +213,9 @@ def test_find_flow():
         _page_.items.Find("records.nothing")
     with pytest.raises(KeyError):
         _page_.items.Find("records.list.table.inner")
+
+    # step : key 의 목록 - 추가한 순서, 직접 대입은 실패
+    _names = _page_.items.records.items
+    assert _names.Keys() == ["list", "side"], f"keys: in order {_names.Keys()}"
+    with pytest.raises(AttributeError):
+        _names.other = None

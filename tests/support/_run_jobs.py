@@ -23,10 +23,12 @@ class Ending(Base_Job):
 
 
 class Waiting(Base_Job):
-    """`started` 파일로 시작을 알리고 멈춤 요청까지 기다림"""
+    """`<workspace>/<key>/started` 파일로 시작을 알리고 멈춤 요청까지 기다림"""
 
-    def Work(self, workspace: Path) -> None:
-        (workspace / "started").touch()
+    def Work(self, workspace: Path, key: str) -> None:
+        _folder = workspace / key
+        _folder.mkdir(parents=True, exist_ok=True)
+        (_folder / "started").touch()
         _until = time.monotonic() + LIMIT
         while time.monotonic() < _until:
             Check_stop()

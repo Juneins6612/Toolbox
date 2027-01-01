@@ -94,6 +94,8 @@ class _View(QGraphicsView):
         self._image.setPixmap(QPixmap.fromImage(q))
         self._array = image
         same = self._size == (q.height(), q.width())
+        if self._size is not None and not same:         # 앞 영상의 픽셀로 정한 범위
+            self._crop = None
         self._size = (q.height(), q.width())
         if keep_view and same:
             return
@@ -104,6 +106,8 @@ class _View(QGraphicsView):
         self._image.setPixmap(QPixmap())
         self._size = None
         self._array = None
+        self._crop = None
+        self.viewport().update()
 
     def Image(self) -> np.ndarray | None:
         return self._array
@@ -175,8 +179,11 @@ class _View(QGraphicsView):
         painter.fillPath(outside.subtracted(inner), self.palette().window())
 
     def wheelEvent(self, event):
+        turn = event.angleDelta().y()
+        if turn == 0:                                   # 가로 휠
+            return
         before = self.mapToScene(event.position().toPoint())
-        self.Set_zoom(self.Effective_zoom() * (_STEP if event.angleDelta().y() > 0 else 1.0 / _STEP))
+        self.Set_zoom(self.Effective_zoom() * (_STEP if turn > 0 else 1.0 / _STEP))
         d = self.mapToScene(event.position().toPoint()) - before
         self.translate(d.x(), d.y())
 

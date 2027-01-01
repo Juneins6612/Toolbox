@@ -92,6 +92,8 @@ class Raster_Editor(Editor_Base):
     def Set_crop(self, rect: tuple[int, int, int, int] | None) -> None:
         """표시 범위를 제한하고 그 범위에 맞춤 - 영상과 좌표는 그대로
 
+        크기가 다른 영상으로 바꾸거나 영상을 비우면 해제
+
         Args:
             rect: 원본 픽셀의 `(x, y, w, h)` - None 이면 영상 전체
         """

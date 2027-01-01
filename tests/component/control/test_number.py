@@ -12,6 +12,16 @@ from PySide6.QtTest import QTest
 from ui_toolbox.component.control._number import Float_Slider, Float_Spin, Int_Slider, Int_Spin
 
 
+def _type(spin: Int_Spin | Float_Spin, text: str) -> None:
+    """입력을 모두 지우고 `text` 를 입력한 뒤 Enter"""
+    spin.show()
+    _line = spin.lineEdit()
+    _line.selectAll()
+    QTest.keyClick(_line, Qt.Key.Key_Delete)
+    QTest.keyClicks(_line, text)
+    QTest.keyClick(_line, Qt.Key.Key_Return)
+
+
 def test_number_flow():
     # step : 빈 값을 허용하지 않음 - None 은 실패
     _plain = Int_Spin(0, 10, 3)
@@ -34,16 +44,20 @@ def test_number_flow():
     _f.Set_value(None)
     assert _f.Value() is None, "empty: set None"
 
-    # step : 입력을 모두 지우면 빈 값
-    _i = Int_Spin(0, 10, 5, empty="auto")
-    _i.show()
-    _got: list = []
-    _i.value_changed.connect(_got.append)
-    _le = _i.lineEdit()
-    _le.selectAll()
-    QTest.keyClick(_le, Qt.Key.Key_Delete)
-    QTest.keyClick(_le, Qt.Key.Key_Return)
-    assert _i.Value() is None and _got and _got[-1] is None, "clear: empty, value_changed(None)"
+    # step : 입력을 모두 지우면 빈 값, 다시 입력하면 그 값
+    for _spin in (Int_Spin(0, 10, 5, empty="auto"), Float_Spin(0, 10, 5, empty="auto")):
+        _name = type(_spin).__name__
+        _got: list = []
+        _spin.value_changed.connect(_got.append)
+        _type(_spin, "")
+        assert _spin.Value() is None and _got and _got[-1] is None, f"clear: {_name} empty, value_changed(None)"
+        _type(_spin, "3")
+        assert _spin.Value() == 3 and _got[-1] == 3, f"clear: {_name} typed again {_got}"
+
+    # step : 빈 값을 허용하지 않으면 지워도 앞의 값
+    for _spin in (Int_Spin(0, 10, 5), Float_Spin(0, 10, 5)):
+        _type(_spin, "")
+        assert _spin.Value() == 5, f"clear: {type(_spin).__name__} keeps the value"
 
     # step : 슬라이더 - 스핀박스의 값을 따라감, 빈 값이면 하한에서 `empty` 속성
     _s = Float_Slider(0.0, 1.0, 0.5, step=0.1, empty="auto")
