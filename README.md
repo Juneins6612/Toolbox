@@ -8,12 +8,11 @@
 - 화살표는 import - 왼쪽은 오른쪽을 모름. 다른 화살표로 이어지는 import 는 생략
 
 ```mermaid
+%%{init: {'flowchart': {'subGraphTitleMargin': {'top': 0, 'bottom': 0}}}}%%
 graph RL
-    subgraph common [공용 - 최상위 파일]
-        system["<b>system.py</b><br/>File_Lock, Operating_System"]
-        log["<b>log.py</b><br/>Write_log"]
-        status["<b>runtime_status.py</b><br/>Runtime_Status, Failure, Stop, Result"]
-    end
+    system["<b>system.py</b><br/>File_Lock, Operating_System"]
+    log["<b>log.py</b><br/>Write_log"]
+    status["<b>runtime_status.py</b><br/>Runtime_Status, Failure, Stop, Result"]
     file["<b>file/</b><br/>Read_from, Write_to, FILE_PROCESS, File_Process, File_Failure"]
     subgraph runtime [runtime/]
         subgraph meta [meta/]
@@ -33,6 +32,7 @@ graph RL
         end
     end
     server["<b>server/</b><br/>Server - 구현 전"]
+    worker --> log
     file --> status
     meta_file --> file
     base --> convert
@@ -42,8 +42,7 @@ graph RL
     error --> status
     worker --> job
     worker --> error
-    worker --> log
-    worker --> system
+    error --> system
     run --> worker
     server --> system
 ```

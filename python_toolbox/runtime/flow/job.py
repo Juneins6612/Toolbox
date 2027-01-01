@@ -8,6 +8,12 @@ from typing import Any
 class Base_Job:
     """입력을 받아 결과를 `workspace` 에 쓰는 작업
 
+    `workspace`
+    - 작업에 딸린 모든 것의 기준 폴더 - 결과, 필요하면 함께 쓰는 값
+    - 부르는 쪽이 정해 넘김 - job 은 그 위의 폴더를 모름
+    - 안의 배치는 job 이 정함 - `workspace / <경로값> / <key>`, 폴더도 job 이 만듦
+    - 다른 실행과 같은 자리를 쓸 수 있으면 완성한 경로에 `File_Lock`
+
     인자
     - `__init__` 은 설정, `Work` 는 입력마다 다른 값
     - 필요한 값만 이름 있는 인자로 선언
@@ -16,7 +22,8 @@ class Base_Job:
 
     하위 job
     - 멤버로 선언, 상위의 `Work` 가 하위의 `Work` 를 호출 - 하위는 상위를 모름
-    - `workspace` 는 하위마다 폴더 하나 - `self.first.Work(workspace / "first", x)`
+    - 하위의 `workspace` 는 상위가 정함 - 따로 두면 `workspace / "first"`,
+        같은 기준을 함께 쓰면 `workspace` 그대로
     - 함께 쓸 무거운 자원도 job 하나로 - 상위가 만들어 하위마다 같은 객체를 넘김
     """
 
@@ -39,7 +46,7 @@ class Base_Job:
         결과를 대표하는 파일은 마지막에 쓰기 - 파일의 존재가 완료의 표시
 
         Args:
-            workspace: 결과 폴더
+            workspace: 작업의 기준 폴더 - 아직 없을 수 있음
 
         Returns:
             상위 job 이 이어서 쓸 결과 - 최상위 job 의 반환값은 버려짐

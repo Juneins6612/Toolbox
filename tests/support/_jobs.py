@@ -1,4 +1,7 @@
-"""테스트용 job - spawn 방식의 자식 프로세스도 import"""
+"""테스트용 job - spawn 방식의 자식 프로세스도 import
+
+`key` 는 `workspace` 안의 자기 폴더 - 없으면 `workspace` 에 바로 씀
+"""
 from __future__ import annotations
 
 import ctypes
@@ -25,6 +28,15 @@ from python_toolbox.system import File_Lock
 
 #: 중단 요청이 없을 때 스스로 끝나는 시간(초)
 LIMIT = 10.0
+#: job 이 자기 폴더에 거는 잠금 파일
+LOCK_FILE = ".lock"
+
+
+def _Folder(workspace: Path, key: str) -> Path:
+    """`workspace` 안의 자기 폴더를 만듦"""
+    _folder = workspace / key
+    _folder.mkdir(parents=True, exist_ok=True)
+    return _folder
 
 
 class Custom_Failure(Failure):
@@ -74,14 +86,15 @@ class Whole(Base_Job):
     def __init__(self, first: Double, second: Double) -> None:
         self.first, self.second = first, second
 
-    def Work(self, workspace: Path, source: int) -> Whole_State:
-        _first = self.first.Work(workspace / "first", source)
-        _second = self.second.Work(workspace / "second", _first.result)
+    def Work(self, workspace: Path, source: int, key: str = "") -> Whole_State:
+        _folder = _Folder(workspace, key)
+        _first = self.first.Work(_folder / "first", source)
+        _second = self.second.Work(_folder / "second", _first.result)
         _state = Whole_State(
             source=source, pid=os.getpid(), setup=self.first.setup_count,
             second=_second
         )
-        Write_to(workspace / "state.yaml", _state.To_dict()).Unwrap()
+        Write_to(_folder / "state.yaml", _state.To_dict()).Unwrap()
         return _state
 
 
@@ -106,17 +119,20 @@ class Sharing(Base_Job):
     def __init__(self, first: Using, second: Using) -> None:
         self.first, self.second = first, second
 
-    def Work(self, workspace: Path) -> None:
+    def Work(self, workspace: Path, key: str) -> None:
         if self.first.model is not self.second.model:
             raise ValueError("not the same model")
         with self.first.model.lock:
-            (workspace / "count").write_text(str(self.first.model.setup_count))
+            (_Folder(workspace, key) / "count").write_text(
+                str(self.first.model.setup_count)
+            )
 
 
 class Ending(Base_Job):
     """입력이 지정한 방식으로 종료"""
 
     def Work(self, workspace: Path, how: str) -> None:
+        workspace.mkdir(parents=True, exist_ok=True)
         if how == "custom":
             raise Job_Failure(Custom_Failure.CUSTOM, "custom failure")
         if how == "enough":
@@ -159,7 +175,7 @@ class Late(Base_Job):
         self.model = self.flag.read_text()
 
     def Work(self, workspace: Path) -> None:
-        (workspace / "got").write_text(self.model)
+        (_Folder(workspace, "") / "got").write_text(self.model)
 
 
 class Outer(Base_Job):
@@ -168,9 +184,10 @@ class Outer(Base_Job):
     def __init__(self, inner: Base_Job, workers: int = 1) -> None:
         self.inner, self.workers = inner, workers
 
-    def Work(self, workspace: Path, **inputs: Any) -> None:
-        _ends = Run(self.inner, workspace, inputs, workers=self.workers)
-        (workspace / "ends").write_text(
+    def Work(self, workspace: Path, key: str = "", **inputs: Any) -> None:
+        _folder = _Folder(workspace, key)
+        _ends = Run(self.inner, _folder, inputs, workers=self.workers)
+        (_folder / "ends").write_text(
             " ".join(str(int(_r.status)) for _r in _ends.values())
         )
         Check_stop()
@@ -190,11 +207,13 @@ class Dying_setup(Base_Job):
 
 
 class Waiting(Base_Job):
-    """`started` 파일로 시작을 알리고 중단 요청까지 대기"""
+    """자기 폴더를 잠그고 `started` 파일로 시작을 알린 뒤 중단 요청까지 대기"""
 
-    def Work(self, workspace: Path, step: float = 0.05) -> None:
-        (workspace / "started").touch()
-        _until = time.monotonic() + LIMIT
-        while time.monotonic() < _until:
-            Check_stop()
-            time.sleep(step)
+    def Work(self, workspace: Path, key: str, step: float = 0.05) -> None:
+        _folder = _Folder(workspace, key)
+        with File_Lock(_folder / LOCK_FILE, wait=False):
+            (_folder / "started").touch()
+            _until = time.monotonic() + LIMIT
+            while time.monotonic() < _until:
+                Check_stop()
+                time.sleep(step)

@@ -1,4 +1,4 @@
-"""입력마다 job 을 실행하는 `Run` - 잠금, 로그, 중단, 실패 처리. job 의 내용은 모름
+"""입력마다 job 을 실행하는 `Run` - 로그, 중단, 실패 처리. job 의 내용은 모름
 
 `job`, `error`, `worker` 의 공개 이름도 여기서 import
 
@@ -38,7 +38,6 @@ from ...runtime_status import Result, Runtime_Status
 from .error import Job_Failure, Job_Stop, Run_Failure
 from .job import Base_Job
 from .worker import (
-    LOCK_FILE,
     LOGGER,
     START_METHOD,
     STOP,
@@ -50,7 +49,7 @@ from .worker import (
 )
 
 __all__ = [
-    "LOCK_FILE", "LOGGER", "START_METHOD",
+    "LOGGER", "START_METHOD",
     "Base_Job", "Check_stop", "Follow_parent", "Job_Failure", "Job_Stop",
     "Run", "Run_Failure", "Stop_signal", "Sum_up"
 ]
@@ -62,8 +61,10 @@ def Run(
     log: str | Path | None = None, level: str = "INFO",
     on_end: Callable[[str, Result], Any] | None = None
 ) -> dict[str, Result]:
-    """입력마다 `job.Work(workspace / 이름, 입력)` 실행 - 끝날 때까지 반환 없음
+    """입력마다 `job.Work(workspace, 입력)` 실행 - 끝날 때까지 반환 없음
 
+    - `workspace` 는 그대로 전달 - 폴더를 만들거나 나누거나 잠그지 않음
+        입력마다의 자리는 job 이 정함 - 나누는 데 쓸 key 도 입력에 포함
     - 입력은 서로 독립 - 하나의 실패, 중단은 다른 입력에 영향 없음
     - job 의 종료 상태는 그대로 전달, 없을 때만 `Run_Failure` - 결과의 저장은 `Work`
     - job 준비(`Setup`)의 실패는 모든 입력의 실패
@@ -75,8 +76,9 @@ def Run(
 
     Args:
         job: 실행할 job
-        workspace: 결과 폴더 - 입력마다 이름과 같은 하위 폴더
+        workspace: 작업의 기준 폴더 - 모든 입력에 같음
         inputs: 이름 -> 입력 - dict 는 이름 있는 인자들, 나머지는 인자 하나
+            이름은 결과와 로그의 표시용 - `Work` 에 전달되지 않음
         workers: 프로세스 수 - 1 이면 현재 프로세스에서 차례로
             2 이상이면 호출 스크립트에 `if __name__ == "__main__"` 필요
         stop: 중단 신호(`Stop_signal`) - 없으면 바깥 `Run` 의 신호, 그것도 없으면
@@ -92,7 +94,7 @@ def Run(
 
     Raises:
         ValueError: 1 미만의 `workers`, 모르는 로그 수준
-        ValueError: 입력 0개, `workspace` 밖을 가리키는 이름, 프로세스로 복사할 수 없는 입력
+        ValueError: 입력 0개, 프로세스로 복사할 수 없는 입력
             하나라도 있으면 아무것도 시작하지 않음
         Exception: 프로세스로 복사할 수 없는 job
     """
@@ -100,10 +102,7 @@ def Run(
         raise ValueError("workers must be 1 or more")
     if not inputs:
         raise ValueError("no inputs")
-    _root = Path(workspace).resolve()
-    for _name in inputs:
-        if _root not in (_root / _name).resolve().parents:
-            raise ValueError(f"'{_name}': not a folder under the workspace")
+    _workspace = Path(workspace).resolve()
     if workers > 1:
         _Check_sendable(inputs)
     _log = None if log is None else Path(log).resolve()
@@ -114,7 +113,7 @@ def Run(
 
     def _Take() -> Item | None:
         for _name, _value in _left:
-            return _name, _root / _name, _value
+            return _name, _workspace, _value
         return None
 
     def _Tell(name: str, result: Result) -> None:
