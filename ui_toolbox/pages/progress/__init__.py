@@ -23,6 +23,7 @@ class Progress_Popup(Popup):
 
     - 소비처가 `runner.Start` 로 실행하면 스스로 표시됨
     - 작업 안의 로그와 traceback 은 표시하지 않음 - `runner.Start` 의 `log` 파일에서 확인
+    - 창을 닫아도 작업은 계속 - 멈추려면 `runner.Stop`
 
     Attributes:
         runner: `Run` 을 실행하는 멤버 - 결과는 소비처도 그 신호로 받음

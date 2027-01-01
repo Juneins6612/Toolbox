@@ -1,4 +1,4 @@
-"""python_toolbox `Run` 을 다른 스레드에서 실행하는 `Runner` - 진행은 신호로, 위젯을 모름"""
+"""python_toolbox `Run` 을 다른 스레드에서 실행하는 `Runner` - 진행은 신호로"""
 
 from __future__ import annotations
 

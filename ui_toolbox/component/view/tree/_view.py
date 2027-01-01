@@ -1,6 +1,6 @@
 """tree 보기 `Tree_View` - JSON 형식의 문서 하나를 key, 값 두 열로 표시
 
-행이 적어 별도의 model 없이 `QTreeWidget` 을 상속
+`QTreeWidget` 을 상속 - 별도의 model 없음
 """
 
 from __future__ import annotations
