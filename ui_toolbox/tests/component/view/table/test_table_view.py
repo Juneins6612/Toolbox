@@ -1,4 +1,4 @@
-"""table 보기의 흐름 - 선택, 편집, 정렬과 필터, 열의 폭과 숨기기, 메뉴, CSV 내보내기
+"""table 보기의 흐름 - 선택, 편집, 정렬과 필터, 열의 폭과 숨기기, 메뉴, CSV 내보내기, 행의 추가
 
 입력 파일 없음 - CSV 는 `tmp_path` 에 저장, 대화상자는 mock
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 from unittest import mock
 
 import pytest
+from PySide6.QtGui import QContextMenuEvent
 from PySide6.QtWidgets import QApplication, QFileDialog
 
 from ui_toolbox.component.view.table._export import Column_Pick
@@ -154,3 +155,32 @@ def test_table_view_flow(tmp_path):
     # step : 실패 - 없는 열의 CSV
     with pytest.raises(KeyError):
         _v.Write_csv(_path, None, ["nothing"])
+
+    # step : 행의 추가 - 원본의 끝, 정렬과 필터의 자리에 표시, 선택은 유지하고 신호 없음
+    _v._on_header(0)
+    _v.Select(0)
+    _sel.clear()
+    _v.Extend([{"key": "ab", "path": "/ab.yaml", "n": 3}])
+    assert [_r["key"] for _r in _v.Rows()] == ["b", "a", "ab"], "extend: at the end of the source"
+    assert _v.Shown_rows() == [1, 2, 0], f"extend: placed by the sort {_v.Shown_rows()}"
+    assert _v.Selection() == [0] and _sel == [], "extend: selection kept, silent"
+    _v._filter.setText("b.y")
+    _sel.clear()
+    _v.Extend([{"key": "bb", "path": "/bb.yaml", "n": 4}, {"key": "c", "path": "/c.yaml", "n": 5}])
+    assert _v.Shown_rows() == [2, 0, 3], f"extend: placed by the filter {_v.Shown_rows()}"
+    assert _v.Selection() == [0] and _sel == [], "extend: selection kept under a filter, silent"
+
+    # step : 실패 - 잘못된 행이 섞인 추가, 기존 행은 그대로
+    with pytest.raises((TypeError, ValueError)):
+        _v.Extend([{"key": "d", "path": "/d.yaml", "n": 6}, {"key": "e", "path": "/e.yaml", "n": "x"}])
+    assert len(_v.Rows()) == 5, "extend: nothing added on a bad row"
+
+    # step : 우클릭 - 표 위에서만 메뉴, 필터 입력란과 빈 메뉴는 제외
+    _v.show()
+    _idle()
+    with mock.patch.object(_v, "menu") as _menu:
+        for _on, _items, _times in ((_v._view, ["x"], 1), (_v._filter, ["x"], 1), (_v._view, [], 1)):
+            _menu.actions.return_value = _items
+            _at = _on.geometry().center()
+            _v.contextMenuEvent(QContextMenuEvent(QContextMenuEvent.Reason.Mouse, _at, _v.mapToGlobal(_at)))
+            assert _menu.exec.call_count == _times, f"right click: {type(_on).__name__}, items {_items}"

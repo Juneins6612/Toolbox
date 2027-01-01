@@ -1,4 +1,4 @@
-"""영상 편집기의 흐름 - 생성, 보기, 도구마다의 조작, 편집 금지
+"""영상 편집기의 흐름 - 생성, 보기, 도구마다의 조작, 편집 금지, 확대, 표시 범위
 
 입력 파일 없음 - 영상은 `(100, 200, 3)` 의 빈 배열, 창은 400 x 300 이라 배율은 약 2
 """
@@ -7,7 +7,8 @@ from __future__ import annotations
 
 import numpy as np
 import pytest
-from PySide6.QtCore import QPoint, Qt
+from PySide6.QtCore import QEvent, QPoint, QPointF, Qt
+from PySide6.QtGui import QMouseEvent, QWheelEvent
 from PySide6.QtWidgets import QApplication, QVBoxLayout
 from PySide6.QtTest import QTest
 
@@ -20,6 +21,26 @@ def _drag(vp, start: QPoint, end: QPoint, steps: int = 4, modifier=Qt.KeyboardMo
     for _i in range(1, steps + 1):
         QTest.mouseMove(vp, start + (end - start) * _i / steps)
     QTest.mouseRelease(vp, Qt.MouseButton.LeftButton, modifier, end)
+
+
+def _hover(vp, at: QPointF) -> None:
+    """버튼을 누르지 않은 포인터 이동"""
+    _none = Qt.MouseButton.NoButton
+    QApplication.sendEvent(vp, QMouseEvent(
+        QEvent.Type.MouseMove, at, vp.mapToGlobal(at), _none, _none, Qt.KeyboardModifier.NoModifier))
+
+
+def _wheel(vp, at: QPointF, turn: QPoint) -> None:
+    """`at` 에서 휠을 `turn` 만큼 굴림 - `(가로, 세로)`"""
+    QApplication.sendEvent(vp, QWheelEvent(
+        at, vp.mapToGlobal(at), QPoint(), turn, Qt.MouseButton.NoButton, Qt.KeyboardModifier.NoModifier,
+        Qt.ScrollPhase.NoScrollPhase, False))
+
+
+def _pixel(view, at: QPointF) -> tuple[float, float]:
+    """화면의 위치에 있는 원본 픽셀의 좌표"""
+    _p = view.mapToScene(at.toPoint())
+    return _p.x(), _p.y()
 
 
 def test_raster_editor_flow():
@@ -154,3 +175,67 @@ def test_raster_editor_flow():
     _e._buttons["view"].click()
     _checked = [_k for _k, _b in _e._buttons.items() if _b.isChecked()]
     assert _e.Tool() == "" and _checked == ["view"], "view button: only view checked"
+
+    # step : 영상 전체에 맞춤 - 창의 크기가 바뀌어도 유지, 배율을 지정하면 해제
+    _view = _e._view
+    _fit = _e.Effective_zoom()
+    _e.resize(800, 600)
+    QApplication.processEvents()
+    assert _e.Is_fit() and _e.Effective_zoom() > _fit * 1.5, f"fit: follows the window {_e.Effective_zoom()}"
+    _e.resize(400, 300)
+    QApplication.processEvents()
+    _e.Set_zoom(8.0)
+    assert not _e.Is_fit(), "fit: off after a zoom"
+
+    # step : 이동 - 픽셀 하나, 영역. 영역이 화면보다 크거나 맞춘 상태면 배율도 변경
+    _mid = QPointF(_vp.rect().center())
+    _e.Center_on(120, 40)
+    assert _pixel(_view, _mid) == pytest.approx((120, 40), abs=1), "center: the pixel in the middle"
+    _e.Focus(60, 40, 4, 4, 0.1)
+    assert _pixel(_view, _mid) == pytest.approx((62, 42), abs=1), "focus: the area in the middle"
+    assert _e.Effective_zoom() == pytest.approx(8.0), "focus: small area keeps the zoom"
+    _e.Focus(0, 0, 150, 80, 0.0)
+    assert _e.Effective_zoom() < 8.0, "focus: an area over the view zooms out"
+    _e.Reset_zoom()
+    _e.Focus(90, 40, 20, 10, 0.1)
+    assert not _e.Is_fit() and _e.Effective_zoom() > _fit, "focus: zooms in from fit"
+
+    # step : 휠 - 세로는 커서를 기준으로 확대와 축소, 가로는 그대로
+    _e.Set_zoom(4.0)
+    _e.Center_on(100, 50)
+    _at = _mid + QPointF(-40, 30)
+    for _turn, _way in ((QPoint(0, 120), 1), (QPoint(0, -120), -1), (QPoint(120, 0), 0), (QPoint(-120, 0), 0)):
+        _zoom, _under = _e.Effective_zoom(), _pixel(_view, _at)
+        _wheel(_vp, _at, _turn)
+        assert np.sign(round(_e.Effective_zoom() - _zoom, 6)) == _way, f"wheel: {_turn} -> {_e.Effective_zoom()}"
+        assert _pixel(_view, _at) == pytest.approx(_under, abs=1), f"wheel: {_turn} keeps the pixel"
+
+    # step : 표시 범위 - 범위에 맞춤, 포인터도 범위 안, 영상은 그대로
+    _e.Set_crop((50, 20, 60, 40))
+    assert _e.Crop().getRect() == (50, 20, 60, 40) and _e.Is_fit(), "crop: fits the range"
+    assert _e.Source_size() == (100, 200) and _e.Effective_zoom() > _fit, "crop: the image stays"
+    _seen: list = []
+    _e.hovered.connect(_seen.append)
+    _hover(_vp, QPointF(1, 1))
+    _hover(_vp, QPointF(_vp.width() - 2, _vp.height() - 2))
+    assert np.allclose(_seen, [(50, 20), (110, 60)], atol=0.5), f"crop: pointer kept inside {_seen}"
+
+    # step : 영상의 교체 - 표시 범위는 크기가 같으면 유지, 다르면 해제
+    _e.Set_image(np.zeros((100, 200), np.uint8))
+    assert _e.Crop() is not None, "replace: same size keeps the crop"
+    _e.Set_image(np.zeros((40, 50), np.uint8))
+    assert _e.Crop() is None and _e.Is_fit(), "replace: another size drops the crop"
+    assert _pixel(_view, _mid) == pytest.approx((25, 20), abs=1), "replace: the new image in view"
+
+    # step : 비우기 - 영상과 표시 범위가 없음, 포인터의 신호 없음. 영상보다 먼저 정한 범위는 유지
+    _e.Set_crop((5, 5, 10, 10))
+    _e.Clear_image()
+    assert _e.Image() is None and _e.Source_size() is None and _e.Crop() is None, "clear: nothing left"
+    _seen.clear()
+    _hover(_vp, _mid)
+    assert _seen == [], "clear: silent pointer"
+    _e.Set_crop((5, 5, 10, 10))
+    _e.Set_image(np.zeros((40, 50), np.uint8))
+    assert _e.Crop().getRect() == (5, 5, 10, 10), "crop: given before the image"
+    _e.Set_crop(None)
+    assert _e.Crop() is None and _e.Is_fit(), "crop: None shows the whole image"

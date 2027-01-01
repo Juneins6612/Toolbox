@@ -28,7 +28,7 @@ def test_progress_popup_flow(tmp_path):
 
     # step : 시작 - 이름과 프로세스 수를 표시, 멈춤 활성화, 닫기 비활성화
     _root = tmp_path / "stop"
-    _pop.runner.Start("demo", Waiting(), _root, {"a": {}, "b": {}})
+    _pop.runner.Start("demo", Waiting(), _root, {"a": {"key": "a"}, "b": {"key": "b"}})
     assert _pop.isVisible() and _row.stop.isEnabled() and not _row.close.isEnabled(), "start: shown, stop on"
     assert _view.state.text() == "demo - 실행 중, 프로세스 1", f"start: {_view.state.text()}"
     assert (_view.bar.value(), _view.bar.maximum()) == (0, 2), "start: bar from zero"

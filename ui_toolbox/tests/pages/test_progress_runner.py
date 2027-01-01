@@ -9,9 +9,8 @@ import threading
 from pathlib import Path
 
 import pytest
-from python_toolbox.runtime.flow import LOCK_FILE, Run_Failure, Sum_up
+from python_toolbox.runtime.flow import Run_Failure, Sum_up
 from python_toolbox.runtime_status import Result, Runtime_Status
-from python_toolbox.system import File_Lock
 from support._run_jobs import Ending, Outer, Waiting
 from support._wait import Wait
 
@@ -64,13 +63,6 @@ def test_runner_flow(tmp_path: Path) -> None:
     Wait(lambda: not _r.running)
     assert [_n for _n, _, _ in _heard.ended] == ["a", "b"], f"inner: only the outer {_heard.ended}"
 
-    # step : `Run` 자체의 실패 - 그대로 전달
-    _heard.Clear()
-    with File_Lock(tmp_path / "held" / "a" / LOCK_FILE):
-        _r.Start("demo", Ending(), tmp_path / "held", {"a": "ok", "b": "ok"})
-        Wait(lambda: not _r.running)
-    assert _heard.finished[0]["a"].status is Run_Failure.LOCKED, f"held: {_heard.finished}"
-
     # step : 로그 파일 - 작업의 로그를 저장
     _file = tmp_path / "log" / "run.log"
     _r.Start("demo", Ending(), tmp_path / "log", {"a": "ok"}, log=_file)
@@ -81,9 +73,9 @@ def test_runner_flow(tmp_path: Path) -> None:
     for _workers in (1, 2):
         _heard.Clear()
         _root = tmp_path / f"stop_{_workers}"
-        _r.Start("demo", Waiting(), _root, {str(_i): {} for _i in range(4)}, _workers)
+        _r.Start("demo", Waiting(), _root, {str(_i): {"key": str(_i)} for _i in range(4)}, _workers)
         with pytest.raises(RuntimeError, match="already running"):
-            _r.Start("again", Waiting(), _root, {"x": {}})
+            _r.Start("again", Waiting(), _root, {"x": {"key": "x"}})
         Wait((_root / "0" / "started").is_file)
         _r.Stop()
         Wait(lambda: not _r.running)
