@@ -12,7 +12,7 @@ class Config(Base_Node):
 
     - 저장한 설정은 값이 모두 채워진 상태 - 읽은 dict 로 바로 build
     - CLI 로 바꿀 값은 기본값에 있어야 함 - `dict` 의 원소도 기본값에 선언
-    - 무거운 모듈(model 등)과 다른 파일에 선언 - 설정의 import 에 딸려 오지 않게
+    - 무거운 모듈(model 등)과 다른 파일에 선언
     """
 
     def __init_subclass__(cls, **kwargs: Any) -> None:

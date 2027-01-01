@@ -44,6 +44,7 @@ class Meta:
     - 글자 그대로의 `${` 는 `$${` 로 표기 - `Get` 결과는 `${`
     - `${...}` 의 해석은 `Load`, `Override` 로 들어온 값만
     - YAML 은 `1e-3` 을 문자열로 읽음 - `1.0e-3`, `0.001` 로 표기
+    - `Get` 결과를 읽은 설정 파일에 되쓰기 금지 - 참조가 값으로 바뀜
     """
 
     def __init__(self, data: dict[str, Any] | None = None) -> None:
