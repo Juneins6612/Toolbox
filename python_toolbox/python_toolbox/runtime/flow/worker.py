@@ -22,26 +22,23 @@ from typing import Any
 
 from ...log import Write_log
 from ...runtime_status import Result, Runtime_Status
-from ...system import File_Lock
 from .error import Job_Stop, Named, Outcome, Run_Failure, Trace
 from .job import Base_Job
 
 __all__ = [
-    "LOCK_FILE", "LOGGER", "START_METHOD",
+    "LOGGER", "START_METHOD",
     "Check_stop", "Follow_parent", "Stop_signal"
 ]
 
 #: 자식 프로세스의 시작 방식 - 부모의 handler, 열린 자원을 상속하지 않음
 START_METHOD = "spawn"
-#: 결과 폴더의 잠금 파일
-LOCK_FILE = ".lock"
 #: 종료 로그의 logger - job 의 로그는 하위 이름(`job.first`)으로
 LOGGER = "job"
 
 #: 현재 실행의 중단 신호 - 스레드마다 별도
 STOP: ContextVar[Event | None] = ContextVar("STOP", default=None)
 
-#: 입력 하나 - (이름, 결과 폴더, 값)
+#: 입력 하나 - (이름, 기준 폴더, 값)
 Item = tuple[str, Path, Any]
 #: 다음 입력을 꺼냄 - 없으면 None
 Take = Callable[[], "Item | None"]
@@ -112,9 +109,9 @@ def Loop(job: Base_Job, take: Take, tell: Tell) -> None:
     with Outcome() as _ready:
         Make_ready(job)
     while (_item := take()) is not None:
-        _name, _folder, _value = _item
+        _name, _workspace, _value = _item
         tell(_name, (
-            _One(job, _name, _folder, _value)
+            _One(job, _name, _workspace, _value)
             if _ready.end.status == Runtime_Status.OK else _ready.end
         ))
 
@@ -132,21 +129,15 @@ def Make_ready(job: Base_Job) -> None:
     job._ready = True
 
 
-def _One(job: Base_Job, name: str, folder: Path, value: Any) -> Result:
-    """폴더를 잠그고 `Work` 한 번 실행 - `Work` 안의 예외는 모두 job 의 결과"""
-    with Outcome() as _before:
+def _One(job: Base_Job, name: str, workspace: Path, value: Any) -> Result:
+    """`Work` 한 번 실행 - 시작 전에 중단 요청이 있으면 실행하지 않음"""
+    with Outcome(f"{name} done") as _work:
         Check_stop()
-        try:
-            with File_Lock(folder / LOCK_FILE, wait=False):
-                with Outcome(f"{name} done") as _work:
-                    if isinstance(value, dict):
-                        job.Work(folder, **value)
-                    else:
-                        job.Work(folder, value)
-                return _work.end
-        except File_Lock.Held as _e:
-            return Result(Run_Failure.LOCKED, str(_e), Trace(_e))
-    return _before.end
+        if isinstance(value, dict):
+            job.Work(workspace, **value)
+        else:
+            job.Work(workspace, value)
+    return _work.end
 
 
 def _Serve(

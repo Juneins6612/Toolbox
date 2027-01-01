@@ -10,8 +10,9 @@ from pathlib import Path
 
 import pytest
 
-from python_toolbox.runtime.flow import LOCK_FILE, START_METHOD, Follow_parent
+from python_toolbox.runtime.flow import START_METHOD, Follow_parent
 from python_toolbox.system import File_Lock
+from tests.support._jobs import LOCK_FILE
 from tests.support._process import Host_child, Host_workers
 
 #: 자식의 종료를 기다리는 시간(초) - 자식의 `LIMIT` 이상 금지, 스스로 끝난 것과 구분 불가

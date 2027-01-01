@@ -15,7 +15,6 @@ import pytest
 
 from python_toolbox.file import Read_from
 from python_toolbox.runtime.flow import (
-    LOCK_FILE,
     Base_Job,
     Check_stop,
     Job_Failure,
@@ -31,6 +30,7 @@ from python_toolbox.runtime.node.config import Config
 from python_toolbox.runtime_status import Result, Runtime_Status
 from python_toolbox.system import File_Lock
 from tests.support._jobs import (
+    LOCK_FILE,
     Broken_setup,
     Custom_Failure,
     Custom_Stop,
@@ -90,18 +90,20 @@ def test_flow(
     with pytest.raises(NotImplementedError):
         Base_Job().Work(tmp_path)
 
-    # step : run in this process - one folder per input, prepared once, one line per end
+    # step : run in this process - the job picks its folder, prepared once, one line per end
     caplog.clear()
-    _got = Run(_job, tmp_path / "here", {"a": {"source": 1}, "b": 2})
+    _got = Run(_job, tmp_path / "here", {"a": {"source": 1, "key": "in/a"}, "b": 2})
     assert _got == _Done("a", "b"), f"here: ok {_got}"
-    _state = _State(tmp_path / "here" / "b")
+    _state = _State(tmp_path / "here" / "in" / "a")
+    assert _state.second.result == 20, "here: folder from the key, not from the name"
+    _state = _State(tmp_path / "here")
     assert _state.second.result == 40, "here: a plain value is one argument"
     assert _job.first.setup_count == 1, "here: not prepared again"
     _lines = [(_r.levelname, _r.getMessage()) for _r in caplog.records]
     assert _lines == [("INFO", "a OK - a done"), ("INFO", "b OK - b done")], f"here: {_lines}"
 
     # step : run in processes - a prepared job goes over, prepared once per process
-    _inputs = {str(_i): _i for _i in range(12)}
+    _inputs = {str(_i): {"source": _i, "key": str(_i)} for _i in range(12)}
     _got = Run(_job, tmp_path / "split", _inputs, workers=3)
     assert list(_got) == list(_inputs), "split: in the given order"
     _states = [_State(tmp_path / "split" / _n) for _n in _inputs]
@@ -115,7 +117,8 @@ def test_flow(
         _root = tmp_path / f"share_{_workers}"
         _names = [str(_i) for _i in range(4)]
         _got = Run(
-            Sharing(Using(_model), Using(_model)), _root, {_n: {} for _n in _names}, workers=_workers
+            Sharing(Using(_model), Using(_model)), _root,
+            {_n: {"key": _n} for _n in _names}, workers=_workers
         )
         assert _got == _Done(*_names), f"share: {_workers} {_got}"
         assert {(_root / _n / "count").read_text() for _n in _names} == {"1"}, "share: once"
@@ -130,15 +133,19 @@ def test_flow(
         Double(**_config.first.Get_arg()), Double(**_config.second.Get_arg())
     )
     assert Run(_built, tmp_path / "basic", {"a": 1}) == _Done("a"), "basic: ok"
-    assert _State(tmp_path / "basic" / "a").second.result == 21, "basic: settings reach the jobs"
+    assert _State(tmp_path / "basic").second.result == 21, "basic: settings reach the jobs"
 
-    # step : a node as the input
+    # step : a node as the input, the workspace as it is - any name, no folder made
+    _taken: list[tuple[Path, int]] = []
+
     class _Take(Base_Job):
         def Work(self, workspace: Path, state: Double_State) -> None:
-            (workspace / "got").write_text(str(state.result))
+            _taken.append((workspace, state.result))
 
-    Run(_Take(), tmp_path / "node", {"a": Double_State(value=1, result=7)})
-    assert (tmp_path / "node" / "a" / "got").read_text() == "7", "node: passed as it is"
+    _names = ("a", "../b", "")
+    Run(_Take(), tmp_path / "node", {_n: Double_State(value=1, result=7) for _n in _names})
+    assert _taken == [(tmp_path / "node", 7)] * 3, f"node: passed as it is {_taken}"
+    assert not (tmp_path / "node").exists(), "node: the folder is up to the job"
 
     # step : failures and stops of the job - each has its own end, the others go on
     _hows = {"ok": "ok", "custom": "custom", "boom": "boom", "enough": "enough", "last": "ok"}
@@ -208,7 +215,7 @@ def test_flow(
 
         _patch.setattr("python_toolbox.runtime.flow._Report", _Break)
         with pytest.raises(KeyboardInterrupt):
-            Run(Waiting(), tmp_path / "break", {"a": {"wrong": 1}, "b": {}}, workers=2)
+            Run(Waiting(), tmp_path / "break", {"a": {"wrong": 1}, "b": {"key": "b"}}, workers=2)
     with File_Lock(tmp_path / "break" / "b" / LOCK_FILE, wait=False):
         pass
     for _workers in (1, 2):
@@ -225,7 +232,7 @@ def test_flow(
         _flag.write_text("model")
         _root = tmp_path / f"late_{_workers}"
         assert Run(_late, _root, {"a": {}}, workers=_workers) == _Done("a"), "late: again"
-        assert (_root / "a" / "got").read_text() == "model", "late: prepared to the end"
+        assert (_root / "got").read_text() == "model", "late: prepared to the end"
 
     # step : one member of a group - its failure does not touch the others
     _group = Group(Ending(), Double())
@@ -244,7 +251,10 @@ def test_flow(
     for _workers in (1, 2):
         _told.clear()
         caplog.clear()
-        _hows = {"a": {"x": "boom", "y": "ok"}, "b": {"x": "ok"}, "c": {"x": "ok"}}
+        _hows = {
+            "a": {"key": "a", "x": "boom", "y": "ok"},
+            "b": {"key": "b", "x": "ok"}, "c": {"key": "c", "x": "ok"}
+        }
         _got = Run(
             Outer(Ending()), tmp_path / f"outer_{_workers}", _hows,
             workers=_workers, on_end=_On_end
@@ -256,14 +266,15 @@ def test_flow(
         _ends = (tmp_path / f"outer_{_workers}" / "a" / "ends").read_text()
         assert _ends == "-1 0", "told: the inner run goes on after a failure"
 
-    # step : folder held by another run - of the run, a lock of the job is the job's failure
+    # step : a lock taken by the job and held by another - its own end, the others go on
     with File_Lock(tmp_path / "held" / "a" / LOCK_FILE):
-        _got = Run(Ending(), tmp_path / "held", {"a": "ok"})["a"]
+        _got = Run(Waiting(), tmp_path / "held", {"a": {"key": "a"}})["a"]
         assert _got.status is Run_Failure.LOCKED, f"held: locked {_got}"
         assert "Held" in (_got.trace or ""), "held: trace"
-    _got = Run(Ending(), tmp_path / "held", {"a": "held"})["a"]
-    assert _got == Result(Runtime_Status.FAILED, "Held: device busy"), f"held: inside {_got}"
-    assert _got.status is Runtime_Status.FAILED, "held: not of the run"
+    for _workers in (1, 2):
+        _got = Run(Ending(), tmp_path / "held", {"a": "held", "b": "ok"}, workers=_workers)
+        _held = Result(Run_Failure.LOCKED, "device busy")
+        assert _got == {"a": _held, **_Done("b")}, f"held: {_workers} {_got}"
 
     # step : all together - a failure first, then a stop
     _kinds = {
@@ -288,7 +299,7 @@ def test_flow(
         _ends: dict[str, Result] = {}
         _names = [str(_i) for _i in range(8)]
         _thread = threading.Thread(target=lambda: _ends.update(
-            Run(Waiting(), _root, {_n: {} for _n in _names}, workers=_workers, stop=_stop)
+            Run(Waiting(), _root, {_n: {"key": _n} for _n in _names}, workers=_workers, stop=_stop)
         ))
         _thread.start()
         _until = time.monotonic() + 8
@@ -308,10 +319,11 @@ def test_flow(
         _timer = threading.Timer(1.0, _stop.set)
         _timer.start()
         _began = time.monotonic()
-        _got = Run(Outer(Waiting(), _workers), _root, {"a": {"x": {}, "y": {}}}, stop=_stop)
+        _inputs = {"a": {_n: {"key": _n} for _n in "xy"}}
+        _got = Run(Outer(Waiting(), _workers), _root, _inputs, stop=_stop)
         assert time.monotonic() - _began < 8, "inner: stopped early"
         assert _got["a"].status is Runtime_Status.STOPPED, f"inner: {_got}"
-        assert (_root / "a" / "ends").read_text() == "1 1", "inner: all stopped"
+        assert (_root / "ends").read_text() == "1 1", "inner: all stopped"
 
     # step : log of the run - one file for every process, errors of file reading too
     for _workers in (1, 2):
@@ -341,6 +353,3 @@ def test_flow(
     with pytest.raises(ValueError, match="LOUD"):
         Run(Ending(), tmp_path / "loud", {"a": "ok"}, log=tmp_path / "x.log", level="LOUD")
     assert not (tmp_path / "loud").exists(), "wrong: nothing started"
-    for _name in ("", "..", "../x", "/tmp"):
-        with pytest.raises(ValueError, match="under the workspace"):
-            Run(Ending(), tmp_path, {_name: "ok"})

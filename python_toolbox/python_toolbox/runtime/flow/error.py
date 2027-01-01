@@ -10,6 +10,7 @@ from enum import auto
 from types import TracebackType
 
 from ...runtime_status import Failure, Result, Runtime_Status
+from ...system import File_Lock
 
 __all__ = ["Job_Failure", "Job_Stop", "Run_Failure"]
 
@@ -17,7 +18,7 @@ __all__ = ["Job_Failure", "Job_Stop", "Run_Failure"]
 class Run_Failure(Failure):
     """실행의 실패 - job 의 실패와는 `isinstance` 로 구분"""
 
-    #: 다른 실행이 점유 중인 결과 폴더
+    #: 다른 쪽이 점유 중 - job 이 건 `File_Lock` 의 `Held`
     LOCKED = auto()
     #: 일부 입력만 실패 - 전체 상태에만 사용
     PARTIAL = auto()
@@ -93,12 +94,15 @@ class Outcome:
 def Ended(error: Exception) -> Result:
     """예외에 대응하는 job 의 종료 상태
 
-    `Job_Failure`, `Job_Stop` 은 그 상태와 문구, 나머지는 `FAILED`
+    `Job_Failure`, `Job_Stop` 은 그 상태와 문구, `File_Lock.Held` 는 `LOCKED`,
+    나머지는 `FAILED`
     """
     if isinstance(error, Job_Stop):
         return Result(error.status, str(error))
     if isinstance(error, Job_Failure):
         return Result(error.status, str(error), Trace(error))
+    if isinstance(error, File_Lock.Held):
+        return Result(Run_Failure.LOCKED, str(error), Trace(error))
     return Result(Runtime_Status.FAILED, Named(error), Trace(error))
 
 

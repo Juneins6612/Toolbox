@@ -5,14 +5,9 @@ import multiprocessing
 import time
 from pathlib import Path
 
-from python_toolbox.runtime.flow import (
-    LOCK_FILE,
-    START_METHOD,
-    Follow_parent,
-    Run,
-)
+from python_toolbox.runtime.flow import START_METHOD, Follow_parent, Run
 from python_toolbox.system import File_Lock
-from tests.support._jobs import Waiting
+from tests.support._jobs import LOCK_FILE, Waiting
 
 #: 부모가 종료되지 않을 때 스스로 끝나는 시간(초)
 LIMIT = 10.0
@@ -37,8 +32,8 @@ def Host_child(folder: str) -> None:
 
 
 def Host_workers(folder: str) -> None:
-    """`Run` 의 worker 둘을 가진 host - worker 는 결과 폴더를 잠금"""
-    Run(Waiting(), folder, {"a": {}, "b": {}}, workers=2)
+    """`Run` 의 worker 둘을 가진 host - job 이 자기 폴더를 잠금"""
+    Run(Waiting(), folder, {_n: {"key": _n} for _n in "ab"}, workers=2)
 
 
 def Hold_lock(folder: str) -> None:
