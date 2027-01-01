@@ -32,12 +32,13 @@ class Widget_Config(Config):
     Attributes:
         object_type: 만들 클래스 - `COMPONENTS` 의 이름 또는 `qt_` 를 붙인 Qt 클래스, 필수
         title: 부모의 adapter 가 읽는 문자열(탭의 이름 등) - 없으면 key
-        args: 생성자 인자
-        place: 부모가 이 부품을 배치할 때 읽는 정보 - key 는 부모의 adapter 가 결정,
-            `Section` 의 접기는 `fold`, `folded`
+        args: 생성자 인자 - Qt 클래스는 속성(`enabled` 등)도 가능, `parent` 는 금지
+        place: 부모가 이 부품을 배치할 때 읽는 정보 - key 는 부모의 adapter 가 결정.
+            `Section` 은 `fold` 로 접기 버튼, `folded` 로 접힌 채 시작 -
+            부모가 세로 배치나 세로 splitter 일 때만
         items: 안쪽 부품 - 자식을 받는 부품만
         action: 추가할 자리(`menu` 메뉴 막대, `context` 우클릭 메뉴) -> 메뉴 - 자식을 받는 부품만
-        style: selector -> 속성 맵
+        style: selector -> 속성 맵 - 안쪽 부품에 이어짐, 부품의 key 도 selector 로 사용
     """
 
     object_type: str = ""

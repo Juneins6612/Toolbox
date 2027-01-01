@@ -25,6 +25,8 @@ ROOT = "root"
 class Link_Config(Config):
     """창에 딸린 popup 하나 - 안쪽은 그 popup page 가 스스로 채움
 
+    창을 채울 때 한 번 생성 - 다시 열어도 같은 객체
+
     Attributes:
         object_type: `PAGES` 의 이름, 필수
         title: popup page 가 정한 창 제목 대신 쓸 제목

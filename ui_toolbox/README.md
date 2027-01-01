@@ -61,12 +61,10 @@ graph RL
     app --> style_file
 ```
 
-- 부품은 한 가지 일만, 처리 순서는 page 가 - 부품은 자기 사건(선택, 더블클릭)만 신호로 알림
+- 부품은 자기 사건(선택, 더블클릭)만 신호로 알림 - 처리 순서는 page 가
 - yaml 은 배치와 style 까지 - 값과 동작의 연결은 소비처의 Python 코드에서
 - 부품은 `component` 에서 import, 창과 `Names` 는 정의한 파일에서 - 재공개만 하는 `__init__.py` 와 `__all__` 없음
 - 크기와 색은 style 로 - 배치의 여백과 간격은 토큰, 나머지는 클래스의 생성자 인자
-- 창은 root `Main` 하나와 그 아래 `Popup` - 창 객체는 여는 page 하나만 소유
-- 여러 page 가 함께 쓰는 것은 창이 아니라 데이터 - 전달은 page 의 Qt Signal, 연결은 공통 부모 page
 
 ## 기반
 

@@ -20,6 +20,8 @@ _PLACES = ("menu", "context")
 class Action_Config(Config):
     """메뉴의 한 줄 - `items` 가 있으면 하위 메뉴
 
+    만든 `QAction` 은 하위 메뉴의 것도 `action` 묶음에 바로 - `page.action.open`
+
     Attributes:
         title: 표시할 문자열 - 없으면 key
         args: `QAction` 의 생성자 인자 - 하위 메뉴에는 금지
