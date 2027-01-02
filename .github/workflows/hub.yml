@@ -1,10 +1,10 @@
-# 테스트를 통과한 도구 브랜치를 `HUB` 에 병합하고 태그를 갱신 - 판단은 `.utils/manager.py`
+# 테스트를 통과한 도구 브랜치를 `HUB` 에 병합하고 태그와 `README.md` 의 버전을 갱신 - 판단은 `.utils/manager.py`
 name: hub
 
 on:
   push:
     branches: [HUB]
-    paths: [test_results.toml]
+    paths: [.utils/test_results.toml]
   # 결과 파일보다 도구 브랜치를 늦게 push 했을 때 다시 실행
   workflow_dispatch:
 

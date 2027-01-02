@@ -1,4 +1,4 @@
-"""로컬 도구 브랜치를 테스트하고 결과를 `test_results.toml` 에 저장
+"""로컬 도구 브랜치를 테스트하고 결과를 `.utils/test_results.toml` 에 저장
 
 - 사용 : `python .utils/tester.py <도구> ...`
 - 도구를 넣은 임시 `HUB` 에서, 도구마다 새 환경에 설치해 테스트
@@ -67,7 +67,8 @@ def Test(git: Git, tree: str, tools: dict[str, Tool], scope: list[str],
             _passed, _summary = _Test_tool(
                 _root, Path(_temp) / "env" / _name, tools, _name, reuse)
             _out[_name] = Result(
-                str(_tool.version), _tool.tree, _passed, _summary, date.today().isoformat(),
+                str(_tool.version), _tool.commit, _tool.tree, _passed, _summary,
+                date.today().isoformat(),
                 {_n: str(tools[_n].version) for _n in Needs(tools, _name)})
     return _out
 

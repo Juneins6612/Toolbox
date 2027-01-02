@@ -23,8 +23,8 @@ HUB = "HUB"
 #: 저장소의 최상위 폴더
 ROOT = Path(__file__).resolve().parents[1]
 
-#: 테스트 결과 파일 - 최상위 폴더에 저장
-RESULTS = "test_results.toml"
+#: 테스트 결과 파일
+RESULTS = ".utils/test_results.toml"
 
 #: 도구 이름 - `feat/...` 같은 다른 브랜치를 거절
 _NAME = re.compile(r"[a-z][a-z0-9_]*")
@@ -72,7 +72,7 @@ class Tool:
 
     Attributes:
         name: 도구, 브랜치, `HUB` 의 폴더, 패키지의 이름
-        commit: 도구 브랜치의 커밋 - `HUB` 에서 읽은 도구는 None
+        commit: 도구 브랜치의 커밋 - `HUB` 에서 읽은 도구는 마지막에 병합된 커밋
         tree: 도구 폴더의 git tree
         version: `pyproject.toml` 의 버전
         requires: 의존하는 도구 -> 허용 버전
@@ -80,14 +80,14 @@ class Tool:
     """
 
     name: str
-    commit: str | None
+    commit: str
     tree: str
     version: Version
     requires: dict[str, SpecifierSet]
     packages: tuple[str, ...]
 
 
-def Read_tool(git: Git, name: str, tree: str, commit: str | None = None) -> Tool:
+def Read_tool(git: Git, name: str, tree: str, commit: str) -> Tool:
     """git tree 의 `pyproject.toml` 을 읽어 도구로 변환
 
     Raises:
@@ -137,9 +137,15 @@ def Read_branch(git: Git, name: str, ref: str) -> Tool:
 def Read_hub(git: Git, ref: str) -> dict[str, Tool]:
     """`HUB` 에 있는 도구 - `pyproject.toml` 이 있는 최상위 폴더"""
     return {
-        _name: Read_tool(git, _name, _sha)
+        _name: Read_tool(git, _name, _sha, _Merged(git, ref, _name))
         for _name, (_kind, _sha) in _Entries(git, ref).items()
         if _kind == "040000 tree" and git.Has(f"{_sha}:pyproject.toml")}
+
+
+def _Merged(git: Git, ref: str, name: str) -> str:
+    """`HUB` 에 마지막으로 병합된 도구 브랜치의 커밋 - 병합 커밋의 두 번째 부모"""
+    _merge = git.Text("log", "-1", "--merges", "--first-parent", "--format=%H", ref, "--", name)
+    return git.Text("rev-parse", f"{_merge}^2")
 
 
 def _Entries(git: Git, tree: str) -> dict[str, tuple[str, str]]:
@@ -158,11 +164,26 @@ def Put(git: Git, tree: str, tool: Tool) -> str:
     Raises:
         Refused: 넣은 폴더가 브랜치와 다름, 다른 항목이 바뀜
     """
-    _want = {**_Entries(git, tree), tool.name: ("040000 tree", tool.tree)}
+    return _Replace(git, tree, tool.name, ("040000 tree", tool.tree))
+
+
+def Put_file(git: Git, tree: str, name: str, text: str) -> str:
+    """`HUB` 의 tree 에서 최상위 파일 하나를 교체한 새 tree
+
+    Raises:
+        Refused: `Put` 과 같음
+    """
+    _sha = git.Text("hash-object", "-w", "--stdin", data=text.encode())
+    return _Replace(git, tree, name, ("100644 blob", _sha))
+
+
+def _Replace(git: Git, tree: str, name: str, entry: tuple[str, str]) -> str:
+    """최상위 항목 하나를 교체한 새 tree - 나머지가 그대로인지 확인"""
+    _want = {**_Entries(git, tree), name: entry}
     _lines = "".join(f"{_k} {_sha}\t{_name}\0" for _name, (_k, _sha) in _want.items())
     _new = git.Text("mktree", "-z", data=_lines.encode())
     if _Entries(git, _new) != _want:
-        raise Refused(f"{tool.name}: not placed as expected")
+        raise Refused(f"{name}: not placed as expected")
     return _new
 
 
@@ -231,6 +252,7 @@ class Result:
 
     Attributes:
         version: 테스트한 버전
+        commit: 테스트한 도구 브랜치의 커밋 - 참고용, 같은 내용인지는 `tree` 로 판단
         tree: 테스트한 도구 폴더의 git tree - 버전이 같아도 내용이 다르면 구분
         passed: 통과했는지
         summary: 테스트의 마지막 줄 또는 실패한 단계
@@ -239,6 +261,7 @@ class Result:
     """
 
     version: str
+    commit: str
     tree: str
     passed: bool
     summary: str
@@ -263,5 +286,6 @@ def Dump_results(results: dict[str, Result]) -> str:
             f"summary = {json.dumps(_r.summary, ensure_ascii=False)}\n"
             f"tested = {json.dumps(_r.tested)}\n"
             f"depends = {{ {_depends} }}\n"
+            f"commit = {json.dumps(_r.commit)}\n"
             f"tree = {json.dumps(_r.tree)}\n")
     return _out
